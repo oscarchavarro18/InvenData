@@ -1,7 +1,8 @@
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
+from django.utils import timezone
 
 from apps.accounts.models import Perfil, Usuario
 from apps.inventario.models import Lote
@@ -76,6 +77,34 @@ def producto(db):
 
 
 @pytest.fixture
+def producto_paquete(db):
+    """Producto que se cuenta en paquetes enteros, sin merma (salsa)."""
+    categoria, _ = CategoriaProducto.objects.get_or_create(nombre="Salsas")
+    return Producto.objects.create(
+        codigo="SAL-001", nombre="Crema marinera", unidad_medida="PAQUETE", categoria=categoria
+    )
+
+
+@pytest.fixture
+def lote_de(db):
+    """Fábrica de lotes sin recepción detrás (origen inventario inicial), de cualquier producto:
+    sirve para probar productos por paquete."""
+
+    def crear(producto, codigo="L-PAQ-01", **extra):
+        datos = {
+            "codigo": codigo,
+            "origen": "INVENTARIO_INICIAL",
+            "producto": producto,
+            "estado_producto": "FRESCO",
+            "fecha_vencimiento": timezone.localdate() + timedelta(days=60),
+            **extra,
+        }
+        return Lote.objects.create(**datos)
+
+    return crear
+
+
+@pytest.fixture
 def linea(producto):
     proveedor = Proveedor.objects.create(
         tipo_documento="NIT", numero_documento="900123456", razon_social="Avícola del Huila"
@@ -93,11 +122,15 @@ def linea(producto):
 
 @pytest.fixture
 def datos_lote(producto):
-    """Campos comunes que todo lote necesita, sin importar su origen."""
+    """Campos comunes que todo lote necesita, sin importar su origen.
+
+    El vencimiento se cuenta desde hoy: con una fecha fija, el lote «vigente» de las pruebas
+    terminaría vencido con el paso del calendario.
+    """
     return {
         "producto": producto,
         "estado_producto": "FRESCO",
-        "fecha_vencimiento": date(2026, 12, 1),
+        "fecha_vencimiento": timezone.localdate() + timedelta(days=60),
     }
 
 

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load unidades %}
 {% block titulo %}{{ documento }} · InvenData{% endblock %}
 {% block encabezado %}Recepción de producto{% endblock %}
 {% block contenido %}
@@ -18,6 +19,7 @@
 </section>
 
 {% for fila in filas %}
+{% with producto=fila.linea.producto %}
 <section class="tarjeta" id="linea-{{ fila.linea.pk }}">
   <div class="tarjeta__cabeza">
     <div>
@@ -25,12 +27,12 @@
       <span class="tabla__secundario">{{ fila.linea.producto.codigo }}</span>
     </div>
     <div class="linea__cifras">
-      <div><div class="cifra__etiqueta">Declarado</div><div class="cifra__valor">{{ fila.linea.cantidad }} kg</div></div>
-      <div><div class="cifra__etiqueta">Recibido</div><div class="cifra__valor">{{ fila.recibido }} kg</div></div>
+      <div><div class="cifra__etiqueta">Declarado</div><div class="cifra__valor">{{ fila.linea.cantidad|en_unidad:producto }}</div></div>
+      <div><div class="cifra__etiqueta">Recibido</div><div class="cifra__valor">{{ fila.recibido|en_unidad:producto }}</div></div>
       <div>
         <div class="cifra__etiqueta">Diferencia{% if documento.estado == "ABIERTO" %} (en vivo){% endif %}</div>
         <div class="cifra__valor">
-          {{ fila.diferencia }} kg
+          {{ fila.diferencia|en_unidad:producto }}
           {% if fila.lotes %}
             {% if fila.diferencia == 0 %}<span class="pill pill--verde">Completo</span>
             {% elif fila.diferencia > 0 %}<span class="pill pill--ambar">Faltante</span>
@@ -54,7 +56,7 @@
       <span class="lote__meta">
         <span class="pill pill--azul">{{ item.lote.get_estado_producto_display }}</span>
         <span>Vence {{ item.lote.fecha_vencimiento|date:"d/m/Y" }}</span>
-        <strong>{{ item.total }} kg netos</strong>
+        <strong>{{ item.total|en_unidad:producto }} {% if producto.por_paquete %}recibidos{% else %}netos{% endif %}</strong>
         {% if puede_operar and not item.tandas %}
         <form method="post" action="{% url 'recepcion:lote_eliminar' item.lote.pk %}" data-confirmar="¿Eliminar este lote?">
           {% csrf_token %}
@@ -66,6 +68,18 @@
     {% if item.tandas %}
     <div class="tabla-caja">
       <table class="tabla tabla--compacta tabla--apilada">
+        {% if producto.por_paquete %}
+        <thead><tr><th class="num">Paquetes</th><th class="num">Temp.</th><th>Destino</th></tr></thead>
+        <tbody>
+          {% for tanda in item.tandas %}
+          <tr>
+            <td data-label="Paquetes" class="num">{{ tanda.cantidad_paquetes|en_unidad:producto }}</td>
+            <td data-label="Temp." class="num">{{ tanda.temperatura }} °C</td>
+            <td data-label="Destino">{{ tanda.ubicacion_destino.nombre }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        {% else %}
         <thead>
           <tr>
             <th>Embalaje</th>
@@ -88,12 +102,35 @@
           </tr>
           {% endfor %}
         </tbody>
+        {% endif %}
       </table>
     </div>
     {% else %}
-    <p class="vacio vacio--chico">Este lote todavía no tiene pesadas.</p>
+    <p class="vacio vacio--chico">Este lote todavía no tiene {% if producto.por_paquete %}conteos{% else %}pesadas{% endif %}.</p>
     {% endif %}
-    {% if puede_operar %}
+    {% if puede_operar and producto.por_paquete %}
+    <form method="post" action="{% url 'recepcion:conteo_registrar' item.lote.pk %}" class="form-tanda">
+      {% csrf_token %}
+      <div class="campo">
+        <label class="etiqueta etiqueta--chica" for="paq-{{ item.lote.pk }}">Paquetes recibidos</label>
+        <input class="form-control" type="number" inputmode="numeric" name="cantidad_paquetes" id="paq-{{ item.lote.pk }}" min="1" step="1" required>
+      </div>
+      <div class="campo">
+        <label class="etiqueta etiqueta--chica" for="ctemp-{{ item.lote.pk }}">Temp. (°C)</label>
+        <input class="form-control" type="number" inputmode="decimal" name="temperatura" id="ctemp-{{ item.lote.pk }}" step="0.01" required>
+      </div>
+      <div class="campo">
+        <label class="etiqueta etiqueta--chica" for="cdest-{{ item.lote.pk }}">Destino</label>
+        <select class="form-select" name="ubicacion_destino" id="cdest-{{ item.lote.pk }}" required>
+          {% for u in destinos %}<option value="{{ u.pk }}">{{ u.nombre }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="form-tanda__pie">
+        <span class="form-tanda__neto">Se cuenta en paquetes: no se pesa.</span>
+        <button class="boton boton--chico" type="submit">Registrar conteo</button>
+      </div>
+    </form>
+    {% elif puede_operar %}
     <form method="post" action="{% url 'recepcion:pesada_registrar' item.lote.pk %}" class="form-tanda" data-tanda>
       {% csrf_token %}
       <div class="campo">
@@ -145,6 +182,7 @@
   </form>
   {% endif %}
 </section>
+{% endwith %}
 {% empty %}
 <section class="tarjeta"><p class="vacio">Este documento no tiene líneas.</p></section>
 {% endfor %}
@@ -153,14 +191,14 @@
 <section class="tarjeta">
   <div class="tarjeta__cabeza"><h2>Agregar producto al documento</h2></div>
   <div class="tarjeta__cuerpo">
-    <form method="post" action="{% url 'recepcion:linea_agregar' documento.pk %}" class="fila-form">
+    <form method="post" action="{% url 'recepcion:linea_agregar' documento.pk %}" class="fila-form" data-conteo-unidad>
       {% csrf_token %}
       <div class="campo">
         <label class="etiqueta" for="{{ linea_form.producto.id_for_label }}">Producto</label>
         {{ linea_form.producto }}
       </div>
-      <div class="campo">
-        <label class="etiqueta" for="{{ linea_form.cantidad.id_for_label }}">Cantidad declarada (kg)</label>
+      <div class="campo" data-campo="cantidad">
+        <label class="etiqueta" for="{{ linea_form.cantidad.id_for_label }}"><span data-etiqueta data-base="Cantidad declarada">Cantidad declarada</span></label>
         {{ linea_form.cantidad }}
       </div>
       <button class="boton" type="submit">Agregar</button>
@@ -173,7 +211,7 @@
 <section class="tarjeta">
   <div class="tarjeta__cabeza"><h2>Cerrar documento</h2></div>
   <div class="tarjeta__cuerpo">
-    <p class="barra__texto">Al cerrar, lo pesado entra a la existencia de su ubicación de destino, las diferencias contra lo declarado quedan fijas y el documento no admite más cambios.</p>
+    <p class="barra__texto">Al cerrar, lo recibido (kilos pesados o paquetes contados) entra a la existencia de su ubicación de destino, las diferencias contra lo declarado quedan fijas y el documento no admite más cambios.</p>
     {% for aviso in avisos_cierre %}<div class="alerta alerta-warning"><span class="alerta__texto">{{ aviso }}</span></div>{% endfor %}
     {% for motivo in impiden_cierre %}<div class="alerta alerta-error"><span class="alerta__texto">{{ motivo }}</span></div>{% endfor %}
     <form method="post" action="{% url 'recepcion:documento_cerrar' documento.pk %}" data-confirmar="¿Cerrar el documento {{ documento }}? Esta acción no se puede deshacer.">

@@ -1084,6 +1084,17 @@ kbd {
 .indicador__valor--critico {
   color: var(--rojo);
 }
+/* Totales de varias unidades: nunca se suman kilos con paquetes.
+   La primera cifra destaca y las demás la acompañan debajo, más pequeñas. */
+.indicador__valor--unidades .cifra,
+.etapa__cifra {
+  display: block;
+}
+.cifra--extra {
+  margin-top: 2px;
+  font-size: 0.62em;
+  color: var(--apagado);
+}
 .indicador__nota {
   margin-top: 2px;
   font-size: 13px;

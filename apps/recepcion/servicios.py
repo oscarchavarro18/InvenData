@@ -1,8 +1,12 @@
 """Servicio de recepción de producto (RF-11 a RF-15).
 
-Registrar una pesada no mueve inventario: solo deja constancia de lo que se pesó. La
-existencia cambia al cerrar el documento del proveedor (RF-17), no antes. Mientras el
-documento esté ABIERTO se pueden crear lotes y pesar tandas; una vez cerrado, nada más.
+Registrar una tanda no mueve inventario: solo deja constancia de lo que llegó. La existencia
+cambia al cerrar el documento del proveedor (RF-17), no antes. Mientras el documento esté
+ABIERTO se pueden crear lotes y registrar tandas; una vez cerrado, nada más.
+
+Todo va en la unidad del producto (`apps.maestros.unidades`): lo que se pesa se recibe con
+pesadas en kilos, descontando la tara; lo que va por paquete se recibe con conteos de
+paquetes enteros, sin báscula. Lo declarado en la factura sigue la misma regla.
 """
 
 from collections import defaultdict
@@ -11,11 +15,13 @@ from decimal import Decimal, InvalidOperation
 from uuid import uuid4
 
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Sum
+from django.db.models import Count, DecimalField, Sum
+from django.db.models.functions import Cast, Coalesce
 from django.utils import timezone
 
 from apps.inventario.models import EstadoProducto, Lote, OrigenLote, TipoMovimiento
 from apps.inventario.servicios import registrar_movimiento
+from apps.maestros import unidades
 from apps.maestros.models import TipoUbicacion, Ubicacion
 from apps.recepcion.models import (
     DocumentoProveedor,
@@ -45,6 +51,14 @@ class ErrorRecepcion(Exception):
 
 class RecepcionInvalida(ErrorRecepcion):
     """La operación pedida rompe una regla (documento cerrado, datos, ubicación...)."""
+
+
+# Lo que aporta cada tanda en la unidad del producto: kilos netos o paquetes contados.
+CANTIDAD_DE_TANDA = Coalesce(
+    "peso_neto",
+    Cast("cantidad_paquetes", DecimalField(max_digits=10, decimal_places=2)),
+    output_field=DecimalField(max_digits=10, decimal_places=2),
+)
 
 
 def _decimal(valor, nombre):
@@ -115,6 +129,9 @@ def agregar_linea(*, documento, producto, cantidad):
         raise RecepcionInvalida("La cantidad debe ser mayor que cero.")
     if declarada >= LIMITE_PESO:
         raise RecepcionInvalida("La cantidad es demasiado grande.")
+    error = unidades.problema(declarada, producto)
+    if error:
+        raise RecepcionInvalida(error)
     if DocumentoProveedorLinea.objects.filter(documento_proveedor=documento, producto=producto):
         raise RecepcionInvalida(f"El producto {producto.nombre} ya está en el documento.")
     return DocumentoProveedorLinea.objects.create(
@@ -173,20 +190,16 @@ def registrar_pesada(
     usuario,
     fecha_hora=None,
 ):
-    """Registra una tanda de pesada de un lote de recepción (RF-12, RF-13)."""
-    if lote.origen != OrigenLote.RECEPCION or lote.documento_proveedor_linea_id is None:
-        raise RecepcionInvalida("Solo se pesan lotes que vienen de una recepción.")
-    _documento_abierto(lote.documento_proveedor_linea.documento_proveedor_id)
+    """Registra una tanda de pesada de un lote de recepción (RF-12, RF-13).
 
+    Solo para lo que se pesa en kilos; lo que va por paquete se cuenta con
+    `registrar_conteo_paquetes`.
+    """
+    _validar_tanda(lote, ubicacion_destino)
+    if lote.producto.por_paquete:
+        raise RecepcionInvalida(f"{lote.producto.nombre} va por paquete: se cuenta, no se pesa.")
     if not tipo_embalaje.activo:
         raise RecepcionInvalida("El tipo de embalaje está inactivo.")
-    if not ubicacion_destino.activo:
-        raise RecepcionInvalida("La ubicación de destino está inactiva.")
-    if ubicacion_destino.tipo not in UBICACIONES_DE_RECEPCION:
-        raise RecepcionInvalida(
-            f"{ubicacion_destino.nombre} no recibe producto: el destino debe ser un túnel, "
-            "el cuarto de sostenimiento o la zona de transformación."
-        )
     if isinstance(cantidad_embalajes, bool) or not isinstance(cantidad_embalajes, int):
         raise RecepcionInvalida("La cantidad de embalajes debe ser un número entero.")
     if cantidad_embalajes < 0:
@@ -197,9 +210,7 @@ def registrar_pesada(
         raise RecepcionInvalida("El peso bruto debe ser mayor que cero.")
     if bruto >= LIMITE_PESO:
         raise RecepcionInvalida("El peso bruto es demasiado grande.")
-    grados = _decimal(temperatura, "La temperatura")
-    if abs(grados) >= LIMITE_TEMPERATURA:
-        raise RecepcionInvalida("La temperatura está fuera de rango.")
+    grados = _temperatura(temperatura)
 
     tara = tipo_embalaje.peso_tara * cantidad_embalajes
     if bruto - tara <= CERO:
@@ -219,17 +230,66 @@ def registrar_pesada(
     )
 
 
-def peso_recibido(linea):
-    """Suma de peso_neto de todas las tandas de todos los lotes de la línea (RF-13, RF-15)."""
+def _validar_tanda(lote, ubicacion_destino):
+    """Lo común a pesadas y conteos: lote de recepción, documento abierto y destino válido."""
+    if lote.origen != OrigenLote.RECEPCION or lote.documento_proveedor_linea_id is None:
+        raise RecepcionInvalida("Solo se reciben lotes que vienen de una recepción.")
+    _documento_abierto(lote.documento_proveedor_linea.documento_proveedor_id)
+    if not ubicacion_destino.activo:
+        raise RecepcionInvalida("La ubicación de destino está inactiva.")
+    if ubicacion_destino.tipo not in UBICACIONES_DE_RECEPCION:
+        raise RecepcionInvalida(
+            f"{ubicacion_destino.nombre} no recibe producto: el destino debe ser un túnel, "
+            "el cuarto de sostenimiento o la zona de transformación."
+        )
+
+
+def _temperatura(valor):
+    grados = _decimal(valor, "La temperatura")
+    if abs(grados) >= LIMITE_TEMPERATURA:
+        raise RecepcionInvalida("La temperatura está fuera de rango.")
+    return grados
+
+
+@transaction.atomic
+def registrar_conteo_paquetes(
+    *, lote, cantidad_paquetes, temperatura, ubicacion_destino, usuario, fecha_hora=None
+):
+    """Registra cuántos paquetes llegaron de un lote de recepción, sin báscula (RF-12, RF-13).
+
+    Lo que va por paquete no tiene peso ni tara: la tanda es un conteo de paquetes enteros.
+    """
+    _validar_tanda(lote, ubicacion_destino)
+    if not lote.producto.por_paquete:
+        raise RecepcionInvalida(f"{lote.producto.nombre} se pesa: registre una pesada.")
+    if isinstance(cantidad_paquetes, bool) or not isinstance(cantidad_paquetes, int):
+        raise RecepcionInvalida("La cantidad de paquetes debe ser un número entero.")
+    if not 0 < cantidad_paquetes < LIMITE_PESO:
+        raise RecepcionInvalida("La cantidad de paquetes debe ser mayor que cero.")
+    return Recepcion.objects.create(
+        lote=lote,
+        responsable=usuario,
+        ubicacion_destino=ubicacion_destino,
+        fecha_hora=fecha_hora or timezone.now(),
+        cantidad_paquetes=cantidad_paquetes,
+        temperatura=_temperatura(temperatura),
+    )
+
+
+def cantidad_recibida(linea):
+    """Suma de las tandas de todos los lotes de la línea, en la unidad del producto (RF-15)."""
     total = Recepcion.objects.filter(lote__documento_proveedor_linea=linea).aggregate(
-        total=Sum("peso_neto")
+        total=Sum(CANTIDAD_DE_TANDA)
     )["total"]
     return CERO if total is None else total
 
 
 def diferencia_de_linea(linea):
-    """Lo declarado menos lo pesado: la merma de recepción, en vivo antes de cerrar (RF-15)."""
-    return linea.cantidad - peso_recibido(linea)
+    """Lo declarado menos lo recibido: la merma de recepción, en vivo antes de cerrar (RF-15).
+
+    En lo que va por paquete es simplemente cuántos paquetes faltaron o sobraron.
+    """
+    return linea.cantidad - cantidad_recibida(linea)
 
 
 @transaction.atomic
@@ -239,7 +299,7 @@ def eliminar_lote_sin_pesadas(*, lote):
         raise RecepcionInvalida("Solo se eliminan lotes que vienen de una recepción.")
     _documento_abierto(lote.documento_proveedor_linea.documento_proveedor_id)
     if Recepcion.objects.filter(lote=lote).exists():
-        raise RecepcionInvalida("El lote ya tiene pesadas: no se puede eliminar.")
+        raise RecepcionInvalida("El lote ya tiene tandas registradas: no se puede eliminar.")
     lote.delete()
 
 
@@ -249,8 +309,8 @@ def cerrar_documento(*, documento, usuario):
 
     Todo ocurre en una sola transacción: si algo falla, el documento sigue abierto y no
     queda ningún movimiento. Por cada lote y ubicación de destino se registra un movimiento
-    RECEPCION con la suma de sus tandas, y cada línea congela lo recibido y la diferencia
-    contra lo declarado. Devuelve los movimientos creados.
+    RECEPCION con la suma de sus tandas (kilos netos o paquetes), y cada línea congela lo
+    recibido y la diferencia contra lo declarado. Devuelve los movimientos creados.
     """
     documento = _documento_abierto(documento.pk)
     lineas = list(documento.lineas.all())
@@ -262,19 +322,19 @@ def cerrar_documento(*, documento, usuario):
     sin_pesadas = [lote.codigo for lote in lotes if lote.n_tandas == 0]
     if sin_pesadas:
         raise RecepcionInvalida(
-            f"Hay lotes sin pesadas: {', '.join(sin_pesadas)}. "
-            "Pese cada lote o elimínelo antes de cerrar."
+            f"Hay lotes sin pesadas ni conteos: {', '.join(sin_pesadas)}. "
+            "Registre lo recibido de cada lote o elimínelo antes de cerrar."
         )
 
     # Lo pesado, sumado por lote y por ubicación de destino: un movimiento por cada par.
     grupos = list(
         Recepcion.objects.filter(lote__in=del_documento)
         .values("lote_id", "ubicacion_destino_id")
-        .annotate(total=Sum("peso_neto"))
+        .annotate(total=Sum(CANTIDAD_DE_TANDA))
         .order_by("lote_id", "ubicacion_destino_id")
     )
     if not grupos:
-        raise RecepcionInvalida("No se puede cerrar un documento sin ninguna pesada.")
+        raise RecepcionInvalida("No se puede cerrar un documento sin nada recibido.")
 
     lote_por_id = {lote.pk: lote for lote in lotes}
     ubicaciones = Ubicacion.objects.in_bulk({g["ubicacion_destino_id"] for g in grupos})

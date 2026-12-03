@@ -1,0 +1,1 @@
+{% load unidades %}{% for c in totales|cifras_por_unidad %}<span class="{{ clase }}{% if not forloop.first %} cifra--extra{% endif %}" data-contar="{{ c.crudo }}" data-decimales="{{ c.decimales }}">{{ c.valor }} <small>{{ c.simbolo }}</small></span>{% endfor %}

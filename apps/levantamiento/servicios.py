@@ -4,8 +4,10 @@ El levantamiento es el único lugar donde se declara producto «de la nada», po
 en borrador y solo el Gerente lo convierte en existencia real. Al aprobar, en una sola
 transacción: en bodega se crea un lote LI-xxxxxx por cada fila con su movimiento
 INVENTARIO_INICIAL (los que ya estaban embultados nacen cerrados); en un punto de venta, un
-movimiento INVENTARIO_INICIAL por producto. Una ubicación que ya opera no se levanta: quedó
-arrancada y se corrige con ajustes (SN-08). Toda escritura queda en auditoría (RF-10).
+movimiento INVENTARIO_INICIAL por producto. Lo contado está en la unidad del producto (kilos o
+paquetes enteros); lo que va por paquete nunca nace embultado, porque no se embulta.
+Una ubicación que ya opera no se levanta: quedó arrancada y se corrige con ajustes (SN-08).
+Toda escritura queda en auditoría (RF-10).
 """
 
 from datetime import date
@@ -33,13 +35,14 @@ from apps.levantamiento.models import (
     InventarioInicialDetalleLote,
     InventarioInicialDetalleProducto,
 )
+from apps.maestros import unidades
 from apps.maestros.models import TipoUbicacion
 from apps.puntoventa.models import MovimientoPuntoVenta, TipoMovimientoPdv
 from apps.puntoventa.servicios import registrar_movimiento_pdv
 
 CERO = Decimal("0")
 DOS_DECIMALES = Decimal("0.01")
-LIMITE_KG = Decimal("100000000")  # decimal(10,2)
+LIMITE = Decimal("100000000")  # decimal(10,2)
 LIMITE_BULTOS = 32767  # smallint
 
 
@@ -77,7 +80,9 @@ def ya_opera(ubicacion):
     )
 
 
-def _kg(valor, nombre):
+def _cantidad(valor, producto, nombre="La cantidad"):
+    """Cantidad contada, en la unidad del producto: positiva, con dos decimales como máximo y,
+    si va por paquete, entera."""
     try:
         numero = Decimal(str(valor))
     except InvalidOperation:
@@ -86,8 +91,11 @@ def _kg(valor, nombre):
         raise LevantamientoInvalido(f"{nombre} debe tener como máximo dos decimales.")
     if numero <= CERO:
         raise LevantamientoInvalido(f"{nombre} debe ser mayor que cero.")
-    if numero >= LIMITE_KG:
+    if numero >= LIMITE:
         raise LevantamientoInvalido(f"{nombre} es demasiado grande.")
+    error = unidades.problema(numero, producto)
+    if error:
+        raise LevantamientoInvalido(error)
     return numero
 
 
@@ -164,6 +172,10 @@ def agregar_lote(
         raise LevantamientoInvalido("La fecha de vencimiento no es válida.")
     if estado_lote_resultante not in EstadoLote.values:
         raise LevantamientoInvalido("Indique si el lote ya está embultado o no.")
+    if estado_lote_resultante == EstadoLote.EMBULTADO and not producto.admite_merma:
+        raise LevantamientoInvalido(
+            f"{producto.nombre} va por paquete: no se embulta, se cuenta en paquetes."
+        )
     if cantidad_bultos is not None:
         if estado_lote_resultante != EstadoLote.EMBULTADO:
             raise LevantamientoInvalido("Los bultos solo se indican si ya está embultado.")
@@ -174,7 +186,7 @@ def agregar_lote(
         producto=producto,
         estado_producto=estado_producto,
         fecha_vencimiento=fecha_vencimiento,
-        cantidad=_kg(cantidad, "La cantidad"),
+        cantidad=_cantidad(cantidad, producto),
         estado_lote_resultante=estado_lote_resultante,
         cantidad_bultos=cantidad_bultos,
     )
@@ -193,7 +205,9 @@ def agregar_producto(*, levantamiento, producto, cantidad, usuario, ip=None):
     if levantamiento.productos.filter(producto=producto).exists():
         raise LevantamientoInvalido(f"{producto.nombre} ya está en el levantamiento.")
     detalle = InventarioInicialDetalleProducto.objects.create(
-        inventario_inicial=levantamiento, producto=producto, cantidad=_kg(cantidad, "La cantidad")
+        inventario_inicial=levantamiento,
+        producto=producto,
+        cantidad=_cantidad(cantidad, producto),
     )
     _auditar(usuario, detalle, AccionAuditoria.CREAR, ip)
     return detalle

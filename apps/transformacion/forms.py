@@ -7,7 +7,7 @@ from django import forms
 
 from apps.core.forms import EstiloMixin
 from apps.inventario.models import EstadoProducto
-from apps.maestros.models import Producto, TipoUbicacion, Ubicacion
+from apps.maestros.models import Producto, TipoUbicacion, Ubicacion, UnidadMedida
 
 # Filas vacías que ofrece la pantalla de confirmación; las que quedan sin tocar se ignoran.
 FILAS_DE_DERIVADOS = 4
@@ -36,7 +36,9 @@ class DerivadoForm(EstiloMixin, forms.Form):
     """Un producto obtenido. El estado, el vencimiento y el destino se proponen del origen."""
 
     producto = forms.ModelChoiceField(
-        label="Producto", queryset=Producto.objects.filter(activo=True)
+        label="Producto",
+        # Una transformación solo produce lo que se pesa: el balance compara kilos con kilos.
+        queryset=Producto.objects.filter(activo=True, unidad_medida=UnidadMedida.KG),
     )
     cantidad = forms.DecimalField(
         label="Cantidad (kg)", max_digits=10, decimal_places=2, min_value=Decimal("0.01")

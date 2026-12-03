@@ -7,7 +7,7 @@ from apps.core.consultas import cadena_del_dia, pendientes, saludo
 from apps.despacho.models import EstadoTraslado, TrasladoPdv
 from apps.inventario.consultas import (
     DIAS_POR_VENCER,
-    kg_en_bodega,
+    existencia_en_bodega,
     lotes_con_existencia,
     lotes_por_vencer,
 )
@@ -50,7 +50,7 @@ def inicio(request):
         "documentos_abiertos": DocumentoProveedor.objects.filter(
             estado=EstadoDocumento.ABIERTO
         ).count(),
-        "kg_en_bodega": kg_en_bodega(),
+        "existencia_en_bodega": existencia_en_bodega(),
         "lotes_con_existencia": lotes_con_existencia().count(),
         "n_por_vencer": len(por_vencer),
         "por_vencer": por_vencer[:5],

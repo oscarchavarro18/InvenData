@@ -95,7 +95,13 @@ def _auditar(usuario, objeto, accion, ip, *, anterior=None, registro_id=None):
 
 
 def validar_lote_embultable(lote):
-    """Un lote se embulta si está disponible y nunca se transformó (RN-23, RN-24)."""
+    """Un lote se embulta si se pesa en kilos, está disponible y nunca se transformó (RN-23,
+    RN-24). Lo que va por paquete no se embulta: se cuenta en paquetes y no tiene merma."""
+    if not lote.producto.admite_merma:
+        raise EmbultajeInvalido(
+            f"El lote {lote.codigo} es de {lote.producto.nombre}, que va por paquete: "
+            "solo se embultan productos por kilo."
+        )
     if lote.estado != EstadoLote.DISPONIBLE:
         raise EmbultajeInvalido(f"El lote {lote.codigo} ya se cerró como embultado.")
     if lote.origen == OrigenLote.TRANSFORMACION:

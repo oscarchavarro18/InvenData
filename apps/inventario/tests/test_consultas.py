@@ -6,7 +6,7 @@ from django.utils import timezone
 
 from apps.inventario.consultas import (
     DIAS_POR_VENCER,
-    kg_en_bodega,
+    existencia_en_bodega,
     lotes_con_existencia,
     lotes_por_vencer,
 )
@@ -25,7 +25,7 @@ def _lote(datos_lote, codigo, vence):
 
 
 def test_sin_existencias_todo_en_cero(db):
-    assert kg_en_bodega() == Decimal("0")
+    assert existencia_en_bodega() == {}
     assert lotes_con_existencia().count() == 0
     assert lotes_por_vencer() == []
 
@@ -33,16 +33,16 @@ def test_sin_existencias_todo_en_cero(db):
 def test_suma_las_ubicaciones_de_un_lote(lote, bodega, tunel):
     Existencia.objects.create(lote=lote, ubicacion=bodega, cantidad=Decimal("30"))
     Existencia.objects.create(lote=lote, ubicacion=tunel, cantidad=Decimal("12.50"))
-    assert kg_en_bodega() == Decimal("42.50")
+    assert existencia_en_bodega() == {"KG": Decimal("42.50")}
     (con_stock,) = lotes_con_existencia()
-    assert con_stock.kg == Decimal("42.50")
+    assert con_stock.cantidad == Decimal("42.50")
 
 
 def test_ignora_existencia_en_cero(lote, bodega, tunel):
     Existencia.objects.create(lote=lote, ubicacion=bodega, cantidad=Decimal("10"))
     Existencia.objects.create(lote=lote, ubicacion=tunel, cantidad=Decimal("0"))
-    assert kg_en_bodega() == Decimal("10")
-    assert lotes_con_existencia().get().kg == Decimal("10")
+    assert existencia_en_bodega() == {"KG": Decimal("10")}
+    assert lotes_con_existencia().get().cantidad == Decimal("10")
 
 
 def test_por_vencer_incluye_el_limite_y_los_vencidos(datos_lote, bodega, hoy):

@@ -88,7 +88,7 @@ def test_no_se_elimina_un_lote_con_pesadas(cliente, lote, canastilla, tunel, jef
     )
     respuesta = cliente.post(reverse("recepcion:lote_eliminar", args=[lote.pk]), follow=True)
     assert Lote.objects.count() == 1
-    assert any("ya tiene pesadas" in str(m) for m in respuesta.context["messages"])
+    assert any("ya tiene tandas registradas" in str(m) for m in respuesta.context["messages"])
 
 
 # --- Registrar pesada -------------------------------------------------------------
@@ -189,7 +189,7 @@ def test_no_se_cierra_con_un_lote_sin_pesadas(cliente, linea, pesado, datos_lote
     )
     assert DocumentoProveedor.objects.get().estado == "ABIERTO"
     assert Existencia.objects.count() == 0
-    assert any("sin pesadas" in str(m) for m in respuesta.context["messages"])
+    assert any("sin pesadas ni conteos" in str(m) for m in respuesta.context["messages"])
 
 
 def test_el_detalle_deshabilita_el_cierre_mientras_falten_pesadas(cliente, linea, lote):

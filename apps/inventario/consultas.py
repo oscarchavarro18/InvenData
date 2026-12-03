@@ -10,6 +10,7 @@ from django.db.models import Case, Exists, OuterRef, Sum, Value, When
 from django.utils import timezone
 
 from apps.inventario.models import Existencia, Lote, Movimiento
+from apps.maestros import unidades
 
 # Un lote con existencia que vence dentro de este número de días se considera «por vencer».
 # Es provisional: pasará a ser un parámetro de la tabla `parametro` cuando se defina con Pid.
@@ -18,11 +19,12 @@ CERO = Decimal("0")
 
 
 def lotes_con_existencia():
-    """Lotes que todavía tienen producto en alguna ubicación, con su total en kg (`kg`)."""
+    """Lotes que todavía tienen producto en alguna ubicación, con su total (`cantidad`) en la
+    unidad del producto."""
     return (
         Lote.objects.filter(existencias__cantidad__gt=0)
         .select_related("producto")
-        .annotate(kg=Sum("existencias__cantidad"))
+        .annotate(cantidad=Sum("existencias__cantidad"))
     )
 
 
@@ -40,10 +42,18 @@ def lotes_por_vencer(dias=DIAS_POR_VENCER):
     return lotes
 
 
-def kg_en_bodega():
-    """Total de kg con existencia positiva en todas las ubicaciones."""
-    total = Existencia.objects.filter(cantidad__gt=0).aggregate(total=Sum("cantidad"))["total"]
-    return total or CERO
+def existencia_en_bodega():
+    """Existencia positiva de toda la bodega sumada por unidad: {unidad: total}.
+
+    Nunca suma kilos con paquetes: cada unidad lleva su propio total.
+    """
+    pares = (
+        Existencia.objects.filter(cantidad__gt=0)
+        .values_list("lote__producto__unidad_medida")
+        .annotate(total=Sum("cantidad"))
+        .order_by()
+    )
+    return unidades.totales(pares)
 
 
 def historial_de_lote(lote):

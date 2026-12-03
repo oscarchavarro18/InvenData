@@ -192,7 +192,7 @@ def test_no_se_cierra_un_documento_sin_lineas(documento, gerente):
 
 
 def test_no_se_cierra_un_documento_sin_pesadas(documento, gerente):
-    with pytest.raises(RecepcionInvalida, match="sin ninguna pesada"):
+    with pytest.raises(RecepcionInvalida, match="sin nada recibido"):
         cerrar_documento(documento=documento, usuario=gerente)
     documento.refresh_from_db()
     assert documento.estado == "ABIERTO"
@@ -268,7 +268,7 @@ def test_eliminar_un_lote_sin_pesadas(linea):
 
 def test_no_se_elimina_un_lote_con_pesadas(lote, pesar):
     pesar(lote)
-    with pytest.raises(RecepcionInvalida, match="ya tiene pesadas"):
+    with pytest.raises(RecepcionInvalida, match="ya tiene tandas registradas"):
         eliminar_lote_sin_pesadas(lote=lote)
     assert Lote.objects.filter(pk=lote.pk).exists()
 

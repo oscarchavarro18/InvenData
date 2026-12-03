@@ -1,11 +1,12 @@
 {% extends "base.html" %}
+{% load unidades %}
 {% block titulo %}Inventario · InvenData{% endblock %}
 {% block encabezado %}Inventario{% endblock %}
 {% block contenido %}
 <section class="indicadores" aria-label="Indicadores">
   <div class="indicador">
     <div class="indicador__etiqueta">Existencia en bodega</div>
-    <div class="indicador__valor">{{ kg_en_bodega|floatformat:2 }} <small>kg</small></div>
+    <div class="indicador__valor indicador__valor--unidades">{% include "componentes/cifras_unidad.html" with totales=existencia_en_bodega clase="cifra" %}</div>
   </div>
   <div class="indicador">
     <div class="indicador__etiqueta">Lotes con existencia</div>
@@ -50,7 +51,7 @@
           <td data-label="Producto">{{ fila.lote.producto.nombre }}<span class="tabla__secundario">{{ fila.lote.producto.codigo }}</span></td>
           <td data-label="Ubicación">{{ fila.ubicacion.nombre }}</td>
           <td data-label="Estado"><span class="pill pill--azul">{{ fila.lote.get_estado_producto_display }}</span></td>
-          <td data-label="Cantidad" class="num">{{ fila.cantidad|floatformat:2 }} kg</td>
+          <td data-label="Cantidad" class="num">{{ fila.cantidad|en_unidad:fila.lote.producto }}</td>
           <td data-label="Vence">
             {{ fila.lote.fecha_vencimiento|date:"d/m/Y" }}
             {% if fila.lote.fecha_vencimiento < hoy %}<span class="pill pill--rojo">Vencido</span>{% endif %}
@@ -59,7 +60,7 @@
           <td>
             <a class="boton boton--claro boton--chico" href="{% url 'inventario:trasladar' fila.lote.pk fila.ubicacion.pk %}">Trasladar</a>
             {% if fila.lote.producto.admite_transformacion and fila.lote.estado == "DISPONIBLE" %}<a class="boton boton--claro boton--chico" href="{% url 'transformacion:orden_crear' fila.lote.pk fila.ubicacion.pk %}">Transformar</a>{% endif %}
-            {% if fila.lote.estado == "DISPONIBLE" and fila.lote.origen != "TRANSFORMACION" and fila.ubicacion.tipo != "ZONA_BULTOS" %}<a class="boton boton--claro boton--chico" href="{% url 'embultaje:registro_crear' fila.lote.pk fila.ubicacion.pk %}">Embultar</a>{% endif %}
+            {% if fila.lote.producto.admite_merma and fila.lote.estado == "DISPONIBLE" and fila.lote.origen != "TRANSFORMACION" and fila.ubicacion.tipo != "ZONA_BULTOS" %}<a class="boton boton--claro boton--chico" href="{% url 'embultaje:registro_crear' fila.lote.pk fila.ubicacion.pk %}">Embultar</a>{% endif %}
             {% if user.es_gerente %}<a class="boton boton--claro boton--chico" href="{% url 'conteo:ajuste_bodega' fila.lote.pk fila.ubicacion.pk %}">Ajustar</a>{% endif %}
           </td>
           {% endif %}
