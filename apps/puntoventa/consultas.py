@@ -6,6 +6,7 @@ from decimal import Decimal
 from django.db.models import Exists, OuterRef, Sum
 from django.utils import timezone
 
+from apps.maestros import unidades
 from apps.maestros.models import TipoUbicacion, Ubicacion
 from apps.puntoventa.models import (
     MovimientoPuntoVenta,
@@ -80,7 +81,7 @@ def totales_del_rango(ubicacion, desde, hasta, producto=None):
 
 
 def ventas_del_dia(ubicacion, fecha=None):
-    """Cuántas ventas y cuántos kg vendió el punto en el día, por los dos canales."""
+    """Cuántas ventas hizo el punto en el día y cuánto vendió por unidad, por los dos canales."""
     fecha = fecha or timezone.localdate()
     consumidor = VentaConsumidorFinalLinea.objects.filter(
         venta_consumidor_final__ubicacion=ubicacion, venta_consumidor_final__fecha=fecha
@@ -88,11 +89,18 @@ def ventas_del_dia(ubicacion, fecha=None):
     restaurante = VentaRestauranteRemisionLinea.objects.filter(
         venta_restaurante_remision__ubicacion=ubicacion, venta_restaurante_remision__fecha=fecha
     )
-    kg = (consumidor.aggregate(t=Sum("cantidad"))["t"] or CERO) + (
-        restaurante.aggregate(t=Sum("cantidad"))["t"] or CERO
+    vendido = unidades.totales(
+        [
+            *consumidor.values_list("producto__unidad_medida")
+            .annotate(t=Sum("cantidad"))
+            .order_by(),
+            *restaurante.values_list("producto__unidad_medida")
+            .annotate(t=Sum("cantidad"))
+            .order_by(),
+        ]
     )
     cantidad = (
         consumidor.values("venta_consumidor_final").distinct().count()
         + restaurante.values("venta_restaurante_remision").distinct().count()
     )
-    return {"ventas": cantidad, "kg": kg}
+    return {"ventas": cantidad, "totales": vendido}

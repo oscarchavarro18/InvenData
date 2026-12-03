@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load unidades %}
 {% block titulo %}Trasladar lote {{ existencia.lote.codigo }} · InvenData{% endblock %}
 {% block encabezado %}Traslado interno{% endblock %}
 {% block contenido %}
@@ -9,7 +10,7 @@
   <div class="datos">
     <div><div class="dato__etiqueta">Producto</div><div class="dato__valor">{{ existencia.lote.producto.nombre }}</div></div>
     <div><div class="dato__etiqueta">Origen</div><div class="dato__valor">{{ existencia.ubicacion.nombre }}</div></div>
-    <div><div class="dato__etiqueta">Disponible</div><div class="dato__valor">{{ existencia.cantidad|floatformat:2 }} kg</div></div>
+    <div><div class="dato__etiqueta">Disponible</div><div class="dato__valor">{{ existencia.cantidad|en_unidad:existencia.lote.producto }}</div></div>
   </div>
   <div class="tarjeta__cuerpo">
     {% if form.non_field_errors %}

@@ -204,6 +204,12 @@ def _validar_derivado(numero, datos, fecha_orden):
     vencimiento = datos.get("fecha_vencimiento")
     if producto is None or not producto.activo:
         raise TransformacionInvalida(f"Derivado {numero}: elija un producto activo.")
+    if not producto.admite_merma:
+        # El balance de la orden compara kilos con kilos: un paquete no entra en él.
+        raise TransformacionInvalida(
+            f"Derivado {numero}: {producto.nombre} va por paquete; una transformación solo "
+            "produce productos por kilo."
+        )
     if destino is None or not destino.activo or destino.tipo == TipoUbicacion.PUNTO_VENTA:
         raise TransformacionInvalida(
             f"Derivado {numero}: el destino debe ser una zona de bodega activa."

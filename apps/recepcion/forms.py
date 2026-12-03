@@ -6,8 +6,9 @@ from decimal import Decimal
 from django import forms
 from django.utils import timezone
 
-from apps.core.forms import EstiloMixin
+from apps.core.forms import EstiloMixin, SelectorProducto
 from apps.inventario.models import EstadoProducto
+from apps.maestros import unidades
 from apps.maestros.models import Producto, Proveedor, TipoEmbalaje, Ubicacion
 from apps.recepcion.models import TipoDocumentoRecepcion
 from apps.recepcion.servicios import UBICACIONES_DE_RECEPCION
@@ -24,13 +25,27 @@ class DocumentoForm(EstiloMixin, forms.Form):
 
 
 class LineaForm(EstiloMixin, forms.Form):
-    producto = forms.ModelChoiceField(queryset=Producto.objects.filter(activo=True))
+    """Un producto declarado en la factura, en su unidad: kilos con decimales o paquetes enteros."""
+
+    producto = forms.ModelChoiceField(
+        queryset=Producto.objects.filter(activo=True), widget=SelectorProducto
+    )
     cantidad = forms.DecimalField(
-        label="Cantidad declarada (kg)",
+        label="Cantidad declarada",
         max_digits=10,
         decimal_places=2,
         min_value=Decimal("0.01"),
+        widget=forms.NumberInput(attrs={"step": "0.01", "inputmode": "decimal"}),
     )
+
+    def clean(self):
+        datos = super().clean()
+        producto, cantidad = datos.get("producto"), datos.get("cantidad")
+        if producto is not None and cantidad is not None:
+            error = unidades.problema(cantidad, producto)
+            if error:
+                self.add_error("cantidad", error)
+        return datos
 
 
 class LoteForm(EstiloMixin, forms.Form):
@@ -39,6 +54,12 @@ class LoteForm(EstiloMixin, forms.Form):
         label="Vence",
         widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
     )
+
+
+def _destinos():
+    return Ubicacion.objects.filter(
+        activo=True, tipo__in=sorted(UBICACIONES_DE_RECEPCION)
+    ).order_by("codigo")
 
 
 class TandaForm(EstiloMixin, forms.Form):
@@ -52,9 +73,12 @@ class TandaForm(EstiloMixin, forms.Form):
         label="Peso bruto (kg)", max_digits=10, decimal_places=2, min_value=Decimal("0.01")
     )
     temperatura = forms.DecimalField(label="Temp. (°C)", max_digits=5, decimal_places=2)
-    ubicacion_destino = forms.ModelChoiceField(
-        label="Destino",
-        queryset=Ubicacion.objects.filter(
-            activo=True, tipo__in=sorted(UBICACIONES_DE_RECEPCION)
-        ).order_by("codigo"),
-    )
+    ubicacion_destino = forms.ModelChoiceField(label="Destino", queryset=_destinos())
+
+
+class ConteoForm(EstiloMixin, forms.Form):
+    """Un conteo: cuántos paquetes bajan del camión hacia un mismo destino. Sin báscula."""
+
+    cantidad_paquetes = forms.IntegerField(label="Paquetes recibidos", min_value=1)
+    temperatura = forms.DecimalField(label="Temp. (°C)", max_digits=5, decimal_places=2)
+    ubicacion_destino = forms.ModelChoiceField(label="Destino", queryset=_destinos())

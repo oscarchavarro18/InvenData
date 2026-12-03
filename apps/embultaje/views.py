@@ -87,6 +87,13 @@ def registro_crear(request, lote_id, ubicacion_id):
         ubicacion_id=ubicacion_id,
         cantidad__gt=0,
     )
+    if not existencia.lote.producto.admite_merma:
+        messages.error(
+            request,
+            f"{existencia.lote.producto.nombre} va por paquete: solo se embultan productos "
+            "por kilo.",
+        )
+        return redirect("inventario:existencias")
     form = RegistroForm(
         request.POST if request.method == "POST" else None, origen=existencia.ubicacion
     )

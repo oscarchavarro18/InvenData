@@ -60,7 +60,7 @@ def test_el_administrador_de_pdv_si_ve_el_catalogo_de_productos(client, admin_pd
 def test_consulta_si_ve_la_bodega(client, consulta, por_vencer):
     client.force_login(consulta)
     tablero = client.get(reverse("inicio"))
-    assert tablero.context["kg_en_bodega"] == Decimal("42.50")
+    assert tablero.context["existencia_en_bodega"] == {"KG": Decimal("42.50")}
     assert reverse("inventario:existencias") in tablero.content.decode()
     assert reverse("recepcion:documento_lista") in tablero.content.decode()
     assert client.get(reverse("inventario:existencias")).status_code == 200

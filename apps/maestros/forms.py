@@ -13,6 +13,7 @@ from apps.maestros.models import (
     Proveedor,
     TipoEmbalaje,
     Ubicacion,
+    UnidadMedida,
 )
 from apps.maestros.parametros import LECTORES
 from apps.puntoventa.models import MovimientoPuntoVenta
@@ -48,15 +49,49 @@ class ProductoForm(EstiloMixin, forms.ModelForm):
             "categoria": "Categoría",
             "admite_transformacion": "Admite transformación (puede ser origen en M4)",
         }
+        help_texts = {
+            "unidad_medida": "Todo el inventario del producto se lleva en esta unidad. El "
+            "kilogramo se pesa y tiene merma (media libra = 0,50 kg); el paquete se cuenta en "
+            "unidades enteras.",
+        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["categoria"].queryset = CategoriaProducto.objects.filter(activa=True)
         self.fields["codigo"].widget.attrs["placeholder"] = "Ej. POL-001"
         self.fields["presentacion"].widget.attrs["placeholder"] = "Ej. Bandeja x 1 kg"
+        if self.instance.pk and self.en_uso():
+            # Cambiar la unidad haría que las cantidades ya registradas significaran otra cosa.
+            self.fields["unidad_medida"].disabled = True
+            self.fields[
+                "unidad_medida"
+            ].help_text = (
+                "No se cambia: el producto ya tiene movimientos registrados en esta unidad."
+            )
+
+    def en_uso(self):
+        p = self.instance
+        return (
+            Movimiento.objects.filter(lote__producto=p).exists()
+            or MovimientoPuntoVenta.objects.filter(producto=p).exists()
+            or p.lotes.exists()
+            or p.levantamientos_lote.exists()
+            or p.levantamientos_producto.exists()
+        )
 
     def clean_codigo(self):
         return self.cleaned_data["codigo"].strip().upper()
+
+    def clean(self):
+        datos = super().clean()
+        unidad = datos.get("unidad_medida")
+        if unidad == UnidadMedida.PAQUETE and datos.get("admite_transformacion"):
+            self.add_error(
+                "admite_transformacion",
+                "Un producto por paquete no se transforma: la transformación es solo para "
+                "productos que se pesan en kilos.",
+            )
+        return datos
 
 
 class EmbalajeForm(EstiloMixin, forms.ModelForm):

@@ -11,6 +11,7 @@ from django.db.models import Sum
 from apps.auditoria.models import AccionAuditoria
 from apps.auditoria.servicios import instantanea, registrar
 from apps.inventario.models import Existencia
+from apps.maestros import unidades
 from apps.maestros.models import CategoriaProducto, Producto, Ubicacion
 from apps.puntoventa.models import ExistenciaPuntoVenta
 
@@ -63,19 +64,28 @@ def _existencia_de_producto(producto):
 
 
 def _existencia_en_ubicacion(ubicacion):
-    bodega = Existencia.objects.filter(ubicacion=ubicacion).aggregate(t=Sum("cantidad"))["t"]
-    puntos = ExistenciaPuntoVenta.objects.filter(ubicacion=ubicacion).aggregate(t=Sum("cantidad"))
-    return (bodega or 0) + (puntos["t"] or 0)
+    """Lo que queda en la ubicación, sumado por unidad: {unidad: total}."""
+    bodega = (
+        Existencia.objects.filter(ubicacion=ubicacion, cantidad__gt=0)
+        .values_list("lote__producto__unidad_medida")
+        .annotate(t=Sum("cantidad"))
+    )
+    puntos = (
+        ExistenciaPuntoVenta.objects.filter(ubicacion=ubicacion, cantidad__gt=0)
+        .values_list("producto__unidad_medida")
+        .annotate(t=Sum("cantidad"))
+    )
+    return unidades.totales([*bodega, *puntos])
 
 
 def validar_desactivacion(objeto):
     """Lo que impide desactivar un maestro sin dejar inventario o personas huérfanos."""
     if isinstance(objeto, Ubicacion):
-        kg = _existencia_en_ubicacion(objeto)
-        if kg > 0:
+        quedan = _existencia_en_ubicacion(objeto)
+        if quedan:
             raise MaestroInvalido(
-                f"{objeto.nombre} todavía tiene {kg} kg de existencia. Trasládelos o ajústelos "
-                "antes de desactivarla."
+                f"{objeto.nombre} todavía tiene existencia ({unidades.formatear_totales(quedan)}). "
+                "Trasládela o ajústela antes de desactivarla."
             )
         if objeto.usuarios.filter(activo=True).exists():
             raise MaestroInvalido(
@@ -83,11 +93,11 @@ def validar_desactivacion(objeto):
                 "de punto de venta primero."
             )
     elif isinstance(objeto, Producto):
-        kg = _existencia_de_producto(objeto)
-        if kg > 0:
+        queda = _existencia_de_producto(objeto)
+        if queda > 0:
             raise MaestroInvalido(
-                f"{objeto.nombre} todavía tiene {kg} kg de existencia. No se puede desactivar "
-                "un producto con inventario."
+                f"{objeto.nombre} todavía tiene {unidades.formatear(queda, objeto)} de "
+                "existencia. No se puede desactivar un producto con inventario."
             )
     elif isinstance(objeto, CategoriaProducto):
         if objeto.productos.filter(activo=True).exists():

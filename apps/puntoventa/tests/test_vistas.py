@@ -177,7 +177,7 @@ def test_el_tablero_del_pdv_muestra_las_ventas_de_hoy(client, admin_pdv, punto_v
     )
     client.force_login(admin_pdv)
     respuesta = client.get(reverse("inicio"))
-    assert respuesta.context["ventas_hoy"] == {"ventas": 1, "kg": Decimal("2")}
+    assert respuesta.context["ventas_hoy"] == {"ventas": 1, "totales": {"KG": Decimal("2")}}
     assert "Ventas de hoy" in respuesta.content.decode()
 
 
