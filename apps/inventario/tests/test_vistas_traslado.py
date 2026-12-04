@@ -51,7 +51,7 @@ def test_trasladar_mueve_el_saldo_y_vuelve_al_inventario(cliente, url, en_bodega
     )
 
     assert respuesta.redirect_chain[-1][0] == reverse("inventario:existencias")
-    assert "Se trasladaron 12.50 kg del lote L-000001" in respuesta.content.decode()
+    assert "Se trasladaron 12,50 kg del lote L-000001" in respuesta.content.decode()
     assert existencia_de(en_bodega, bodega) == Decimal("17.50")
     assert existencia_de(en_bodega, tunel) == Decimal("12.50")
     assert Auditoria.objects.filter(entidad="movimiento").count() == 1

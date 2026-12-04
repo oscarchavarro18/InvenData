@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load unidades %}
 {% block titulo %}Despachar {{ pedido.consecutivo }} · InvenData{% endblock %}
 {% block encabezado %}Despacho mayorista{% endblock %}
 {% block contenido %}
@@ -23,15 +24,15 @@
   </div>
   <div class="tabla-caja">
     <table class="tabla tabla--densa tabla--apilada tabla--formulario">
-      <thead><tr><th>Lote</th><th>Producto</th><th>Sale de</th><th class="num">Alistado</th><th>Peso cargado (kg)</th><th>Bultos o cajas</th></tr></thead>
+      <thead><tr><th>Lote</th><th>Producto</th><th>Sale de</th><th class="num">Alistado</th><th>Cantidad cargada</th><th>Bultos o cajas</th></tr></thead>
       <tbody>
         {% for linea, alistamiento in filas %}
         <tr>
           <td class="tabla__principal">{{ linea.alistamiento }}{{ alistamiento.lote.codigo }}</td>
           <td data-label="Producto">{{ alistamiento.lote.producto.nombre }}</td>
           <td data-label="Sale de">{{ alistamiento.ubicacion.nombre }}</td>
-          <td data-label="Alistado" class="num">{{ alistamiento.cantidad|floatformat:2 }} kg</td>
-          <td data-label="Peso cargado (kg)">{{ linea.cantidad }}{% for error in linea.cantidad.errors %}<div class="campo__error">{{ error }}</div>{% endfor %}</td>
+          <td data-label="Alistado" class="num">{{ alistamiento.cantidad|en_unidad:alistamiento.lote.producto }}</td>
+          <td data-label="Cantidad cargada">{{ linea.cantidad }}<span class="tabla__secundario">{{ alistamiento.lote.producto|simbolo }}</span>{% for error in linea.cantidad.errors %}<div class="campo__error">{{ error }}</div>{% endfor %}</td>
           <td data-label="Bultos o cajas">{{ linea.cantidad_bultos_cajas }}{% for error in linea.cantidad_bultos_cajas.errors %}<div class="campo__error">{{ error }}</div>{% endfor %}</td>
         </tr>
         {% endfor %}
@@ -39,7 +40,7 @@
     </table>
   </div>
   <div class="tarjeta__cuerpo">
-    <p class="campo__ayuda">El peso cargado puede diferir un poco de lo alistado: es el que se descuenta de la existencia. La firma de quien recibe se registra después, en el detalle del despacho.</p>
+    <p class="campo__ayuda">Lo cargado puede diferir un poco de lo alistado (los kilos con decimales, los paquetes en enteros): es lo que se descuenta de la existencia. La firma de quien recibe se registra después, en el detalle del despacho.</p>
     <div class="formulario-pie">
       <a class="boton boton--claro" href="{% url 'embultaje:pedido_detalle' pedido.pk %}">Cancelar</a>
       <button class="boton" type="submit">Registrar despacho</button>

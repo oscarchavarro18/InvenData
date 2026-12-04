@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load unidades %}
 {% block titulo %}{{ pedido.consecutivo }} · InvenData{% endblock %}
 {% block encabezado %}Pedido{% endblock %}
 {% block contenido %}
@@ -51,12 +52,12 @@
       <span class="tabla__secundario">{{ fila.linea.producto.codigo }}</span>
     </div>
     <div class="linea__cifras">
-      <div><div class="cifra__etiqueta">Solicitado</div><div class="cifra__valor">{{ fila.linea.cantidad_solicitada|floatformat:2 }} kg</div></div>
-      <div><div class="cifra__etiqueta">Asignado</div><div class="cifra__valor">{{ fila.asignado|floatformat:2 }} kg</div></div>
+      <div><div class="cifra__etiqueta">Solicitado</div><div class="cifra__valor">{{ fila.linea.cantidad_solicitada|en_unidad:fila.linea.producto }}</div></div>
+      <div><div class="cifra__etiqueta">Asignado</div><div class="cifra__valor">{{ fila.asignado|en_unidad:fila.linea.producto }}</div></div>
       <div>
         <div class="cifra__etiqueta">Falta</div>
         <div class="cifra__valor">
-          {{ fila.pendiente|floatformat:2 }} kg
+          {{ fila.pendiente|en_unidad:fila.linea.producto }}
           {% if fila.pendiente %}<span class="pill pill--ambar">Parcial</span>{% else %}<span class="pill pill--verde">Cubierta</span>{% endif %}
         </div>
       </div>
@@ -79,7 +80,7 @@
         <tr>
           <td><a class="tabla__principal" href="{% url 'inventario:lote_detalle' detalle.lote_id %}">{{ detalle.lote.codigo }}</a></td>
           <td data-label="Ubicación">{{ detalle.ubicacion.nombre }}</td>
-          <td data-label="Cantidad" class="num">{{ detalle.cantidad|floatformat:2 }} kg</td>
+          <td data-label="Cantidad" class="num">{{ detalle.cantidad|en_unidad:fila.linea.producto }}</td>
           <td data-label="Criterio">
             {% if detalle.sugerido_por_fifo %}<span class="pill pill--verde">FIFO</span>
             {% else %}<span class="pill pill--ambar">Otro lote</span><span class="tabla__secundario">{{ detalle.justificacion_cambio }}</span>{% endif %}
@@ -129,14 +130,14 @@
 {% endfor %}
 
 {% if editable %}
-<form method="post" action="{% url 'embultaje:linea_agregar' pedido.pk %}" novalidate class="tarjeta">
+<form method="post" action="{% url 'embultaje:linea_agregar' pedido.pk %}" novalidate class="tarjeta" data-conteo-unidad="cantidad_solicitada">
   {% csrf_token %}
   <div class="tarjeta__cabeza"><h2>Agregar producto</h2></div>
   <div class="tarjeta__cuerpo">
     <div class="rejilla-form">
       {% for campo in linea_form %}
-      <div class="campo">
-        <label class="etiqueta" for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+      <div class="campo" data-campo="{{ campo.name }}">
+        <label class="etiqueta" for="{{ campo.id_for_label }}"><span data-etiqueta>{{ campo.label }}</span></label>
         {{ campo }}
       </div>
       {% endfor %}

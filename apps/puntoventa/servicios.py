@@ -31,6 +31,7 @@ from apps.auditoria.servicios import (
     validar_evidencia,
 )
 from apps.inventario.models import MotivoAjuste
+from apps.maestros import unidades
 from apps.maestros.models import TipoUbicacion
 from apps.puntoventa.models import (
     MOTIVOS_QUE_RESTAN,
@@ -137,6 +138,9 @@ def registrar_movimiento_pdv(
     if tipo not in TipoMovimientoPdv.values:
         raise MovimientoPdvInvalido(f"El tipo de movimiento {tipo!r} no existe.")
     cantidad = _validar_cantidad(cantidad)
+    error = unidades.problema(cantidad, producto)
+    if error:
+        raise MovimientoPdvInvalido(error)
     observacion = (observacion or "").strip() or None
     sentido = _sentido(tipo, sentido, usuario, motivo_ajuste, observacion, movimiento_reversado)
     delta = cantidad if sentido == SentidoMovimientoPdv.ENTRADA else -cantidad
@@ -148,7 +152,8 @@ def registrar_movimiento_pdv(
     if existencia.cantidad + delta < CERO:
         raise ExistenciaPdvInsuficiente(
             f"No hay existencia suficiente de {producto.nombre} en {ubicacion.nombre}: "
-            f"disponible {existencia.cantidad}, solicitado {cantidad}."
+            f"disponible {unidades.formatear(existencia.cantidad, producto)}, solicitado "
+            f"{unidades.formatear(cantidad, producto)}."
         )
     existencia.cantidad += delta
     existencia.save(update_fields=["cantidad", "actualizado_en"])

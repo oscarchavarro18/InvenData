@@ -101,9 +101,9 @@ def test_la_comparacion_pone_al_lado_lo_que_dice_el_sistema(
 ):
     """RF-52: informal, sin diferencia calculada; bultos frente a kg."""
     (fila,) = comparacion(contar(bodega, jefe_bodega, [bultos(en_bodega.producto, 6)]))
-    assert (fila["detalle"].cantidad_bultos, fila["kg_sistema"]) == (6, Decimal("30"))
+    assert (fila["detalle"].cantidad_bultos, fila["en_sistema"]) == (6, Decimal("30"))
     (fila,) = comparacion(contar(punto_venta, admin_pdv, [bultos(en_punto, 4)]))
-    assert fila["kg_sistema"] == Decimal("20")
+    assert fila["en_sistema"] == Decimal("20")
 
 
 # --- Pantallas ---------------------------------------------------------------

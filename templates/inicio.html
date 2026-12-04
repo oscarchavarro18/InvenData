@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load unidades %}
 {% block titulo %}Inicio · InvenData{% endblock %}
 {% block cabecera %}{% endblock %}
 {% block contenido %}
@@ -26,7 +27,7 @@
         <button class="etapa{% if etapa.alerta %} etapa--alerta{% endif %}" type="button" data-etapa="{{ etapa.id }}" aria-pressed="false">
           <span class="etapa__paso">{{ etapa.paso }}</span>
           <span class="etapa__nombre">{{ etapa.nombre }}</span>
-          <span class="etapa__cifra" data-contar="{{ etapa.kg|stringformat:'.2f' }}" data-decimales="2">{{ etapa.kg|floatformat:2 }} <small>kg</small></span>
+          {% include "componentes/cifras_unidad.html" with totales=etapa.totales clase="etapa__cifra" %}
           <span class="etapa__nota">{{ etapa.nota }}</span>
         </button>
       </li>
@@ -75,7 +76,7 @@
             <span class="rotulo__producto">{{ lote.producto.nombre }}</span>
             <span class="rotulo__codigo">{{ lote.codigo }} · vence {{ lote.fecha_vencimiento|date:"d/m" }}</span>
           </span>
-          <span class="rotulo__kg">{{ lote.kg|floatformat:2 }} kg</span>
+          <span class="rotulo__kg">{{ lote.cantidad|en_unidad:lote.producto }}</span>
         </a>
         {% empty %}
         <p class="rotulos__vacio">No hay lotes por vencer en los próximos {{ dias_por_vencer }} días.</p>
@@ -113,7 +114,7 @@
   </div>
   <div class="cifra-bloque">
     <span class="indicador__etiqueta">Existencia en bodega</span>
-    <span class="indicador__valor" data-contar="{{ kg_en_bodega|stringformat:'.2f' }}" data-decimales="2">{{ kg_en_bodega|floatformat:2 }} <small>kg</small></span>
+    <span class="indicador__valor indicador__valor--unidades">{% include "componentes/cifras_unidad.html" with totales=existencia_en_bodega clase="cifra" %}</span>
     <span class="indicador__nota">En todas las zonas</span>
   </div>
   <div class="cifra-bloque">
@@ -137,7 +138,7 @@
   </div>
   <div class="indicador">
     <div class="indicador__etiqueta">Vendido hoy</div>
-    <div class="indicador__valor" data-contar="{{ ventas_hoy.kg|stringformat:'.2f' }}" data-decimales="2">{{ ventas_hoy.kg|floatformat:2 }} <small>kg</small></div>
+    <div class="indicador__valor indicador__valor--unidades">{% include "componentes/cifras_unidad.html" with totales=ventas_hoy.totales clase="cifra" %}</div>
   </div>
   <div class="indicador">
     <div class="indicador__etiqueta">Traslados por recibir</div>

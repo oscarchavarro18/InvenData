@@ -4,6 +4,8 @@ Consultar es de todo perfil menos el administrador de punto de venta, que nunca 
 (RN-06); trasladar entre zonas exige perfil de gerente o jefe de bodega (RF-02, RF-19).
 """
 
+from decimal import Decimal
+
 from django.contrib import messages
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
@@ -15,8 +17,8 @@ from apps.core.permisos import acceso_bodega, operador_de_bodega
 from apps.inventario.consultas import (
     DIAS_POR_VENCER,
     existencia_del_lote,
+    existencia_en_bodega,
     historial_de_lote,
-    kg_en_bodega,
     lotes_con_existencia,
     lotes_por_vencer,
     orden_de_origen,
@@ -24,6 +26,7 @@ from apps.inventario.consultas import (
 from apps.inventario.forms import TrasladoForm
 from apps.inventario.models import EstadoLote, Existencia, Lote
 from apps.inventario.servicios import ErrorInventario, trasladar_entre_zonas
+from apps.maestros import unidades
 from apps.maestros.models import Ubicacion
 
 
@@ -51,7 +54,7 @@ def existencias(request):
         "ubicacion": ubicacion,
         "ubicaciones": Ubicacion.objects.filter(activo=True),
         "hoy": timezone.localdate(),
-        "kg_en_bodega": kg_en_bodega(),
+        "existencia_en_bodega": existencia_en_bodega(),
         "lotes_con_existencia": lotes_con_existencia().count(),
         "n_por_vencer": len(lotes_por_vencer()),
         "dias_por_vencer": DIAS_POR_VENCER,
@@ -76,7 +79,7 @@ def lote_detalle(request, pk):
     contexto = {
         "lote": lote,
         "existencias": existencias_lote,
-        "total": sum(e.cantidad for e in existencias_lote),
+        "total": sum((e.cantidad for e in existencias_lote), Decimal("0")),
         "derivados": lote.derivados.select_related("producto"),
         "orden_origen": orden_de_origen(lote),
         # Cerrar el embultaje (M5) se ofrece si el lote sigue abierto y ya se embultó algo.
@@ -102,6 +105,7 @@ def trasladar(request, lote_id, ubicacion_id):
     form = TrasladoForm(
         request.POST if request.method == "POST" else None,
         origen=existencia.ubicacion,
+        unidad=existencia.lote.producto.unidad_medida,
         initial={"cantidad": existencia.cantidad},
     )
     if request.method == "POST" and form.is_valid():
@@ -118,8 +122,8 @@ def trasladar(request, lote_id, ubicacion_id):
         else:
             messages.success(
                 request,
-                f"Se trasladaron {movimiento.cantidad} kg del lote {existencia.lote.codigo} "
-                f"a {movimiento.ubicacion_destino.nombre}.",
+                f"Se trasladaron {unidades.formatear(movimiento.cantidad, existencia.lote)} del "
+                f"lote {existencia.lote.codigo} a {movimiento.ubicacion_destino.nombre}.",
             )
             return redirect("inventario:existencias")
     return render(

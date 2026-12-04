@@ -28,8 +28,9 @@ def conteos_visibles(usuario):
 def comparacion(conteo):
     """Lo contado junto a lo que dice hoy el sistema, por producto (RF-52).
 
-    No calcula una diferencia: el conteo es en bultos y el sistema en kg, y la comparación
-    es informal a propósito (SN-34). Cada fila trae `detalle` y `kg_sistema`.
+    No calcula una diferencia: el conteo es en bultos y el sistema en la unidad del producto
+    (kilos o paquetes), y la comparación es informal a propósito (SN-34). Cada fila trae
+    `detalle` y `en_sistema`.
     """
     detalles = list(conteo.detalles.select_related("producto"))
     productos = [d.producto_id for d in detalles]
@@ -48,4 +49,4 @@ def comparacion(conteo):
             .order_by()
         )
         sistema = {f["lote__producto_id"]: f["total"] for f in filas}
-    return [{"detalle": d, "kg_sistema": sistema.get(d.producto_id, CERO)} for d in detalles]
+    return [{"detalle": d, "en_sistema": sistema.get(d.producto_id, CERO)} for d in detalles]

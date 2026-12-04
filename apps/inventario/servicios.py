@@ -3,6 +3,9 @@
 Es el único camino para mover inventario: cada llamada registra un movimiento en el historial
 y actualiza la existencia del lote, todo dentro de una sola transacción. Si cualquier regla
 falla no queda nada a medias. Nadie debe escribir en Movimiento o Existencia por otra vía.
+
+Las cantidades están en la unidad del producto del lote (kilos o paquetes); por eso aquí
+se exige además que los paquetes sean enteros (`apps.maestros.unidades`).
 """
 
 from decimal import Decimal, InvalidOperation
@@ -20,6 +23,7 @@ from apps.inventario.models import (
     Movimiento,
     TipoMovimiento,
 )
+from apps.maestros import unidades
 from apps.maestros.models import TipoUbicacion
 
 # Qué ubicaciones lleva cada tipo de movimiento (DBML, nota de movimiento.tipo).
@@ -139,9 +143,11 @@ def _aplicar(lote, ubicacion, delta):
             existencia = None
         disponible = CERO if existencia is None else existencia.cantidad
         if disponible + delta < CERO:
+            producto = lote.producto
             raise ExistenciaInsuficiente(
                 f"No hay existencia suficiente del lote {lote.codigo} en {ubicacion.nombre}: "
-                f"disponible {disponible}, solicitado {-delta}."
+                f"disponible {unidades.formatear(disponible, producto)}, solicitado "
+                f"{unidades.formatear(-delta, producto)}."
             )
     else:
         existencia, _ = bloqueadas.get_or_create(
@@ -195,6 +201,9 @@ def registrar_movimiento(
 
     # Se bloquea el lote y se relee: así el estado es el real y dos personas no se pisan.
     lote = Lote.objects.select_for_update().get(pk=lote.pk)
+    error = unidades.problema(cantidad, lote.producto)
+    if error:
+        raise MovimientoInvalido(error)
     if tipo == TipoMovimiento.EMBULTAJE and lote.estado == EstadoLote.EMBULTADO:
         raise MovimientoInvalido(f"El lote {lote.codigo} ya está embultado.")
 

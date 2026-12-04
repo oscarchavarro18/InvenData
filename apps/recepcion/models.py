@@ -1,7 +1,9 @@
 """M2 · Recepción de producto (RF-11 a RF-17).
 
-Documento del proveedor (factura o remisión), sus líneas por producto y las tandas de
-pesada de cada lote recibido.
+Documento del proveedor (factura o remisión), sus líneas por producto y las tandas de cada
+lote recibido. Las cantidades van en la unidad del producto: lo que se pesa llega en kilos
+(pesadas con tara) y lo que va por paquete se cuenta en paquetes enteros (conteos, sin
+báscula).
 """
 
 from decimal import Decimal
@@ -12,6 +14,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.core.models import ModeloCreacion
+from apps.maestros import unidades
 from apps.maestros.models import Producto, Proveedor, TipoEmbalaje, Ubicacion
 
 
@@ -69,13 +72,14 @@ class DocumentoProveedorLinea(ModeloCreacion):
     producto = models.ForeignKey(
         Producto, on_delete=models.PROTECT, related_name="lineas_recepcion"
     )
+    # Todo en la unidad del producto (kilos o paquetes).
     cantidad = models.DecimalField(max_digits=10, decimal_places=2)  # declarada en el documento
     cantidad_recibida = models.DecimalField(
         max_digits=10, decimal_places=2, null=True, blank=True
-    )  # suma pesada; se congela al cerrar
+    )  # suma de las tandas; se congela al cerrar
     diferencia_kg = models.DecimalField(
         max_digits=10, decimal_places=2, null=True, blank=True
-    )  # cantidad - cantidad_recibida; se congela al cerrar
+    )  # cantidad - cantidad_recibida, en la unidad del producto; se congela al cerrar
 
     class Meta:
         db_table = "documento_proveedor_linea"
@@ -90,20 +94,26 @@ class DocumentoProveedorLinea(ModeloCreacion):
         ]
 
     def __str__(self):
-        return f"Línea de {self.cantidad} (producto {self.producto_id})"
+        return f"Línea de {unidades.formatear(self.cantidad, self.producto)}"
 
 
 class Recepcion(ModeloCreacion):
-    """Una tanda de pesada de un lote recibido (RF-12).
+    """Una tanda de un lote recibido (RF-12): una pesada o, si va por paquete, un conteo.
 
-    Un mismo lote puede bajar del camión en varias tandas, cada una con su embalaje,
-    su temperatura y su destino. La suma de peso_neto de las tandas del lote es lo que
-    se compara contra lo declarado en la remisión al cerrar el documento (RF-13, RF-15).
+    Un mismo lote puede bajar del camión en varias tandas, cada una con su temperatura y su
+    destino. Lo que se pesa lleva embalaje, cantidad de embalajes y peso bruto, y el peso
+    neto se calcula con la tara. Lo que va por paquete no se pesa: solo lleva cuántos
+    paquetes llegaron. La suma de las tandas del lote (`cantidad`) es lo que se compara contra
+    lo declarado al cerrar el documento (RF-13, RF-15).
     """
 
     lote = models.ForeignKey("inventario.Lote", on_delete=models.PROTECT, related_name="tandas")
-    tipo_embalaje = models.ForeignKey(
-        TipoEmbalaje, on_delete=models.PROTECT, related_name="tandas_recepcion"
+    tipo_embalaje = models.ForeignKey(  # solo en pesadas
+        TipoEmbalaje,
+        on_delete=models.PROTECT,
+        related_name="tandas_recepcion",
+        null=True,
+        blank=True,
     )
     responsable = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="tandas_recepcion"
@@ -112,10 +122,11 @@ class Recepcion(ModeloCreacion):
         Ubicacion, on_delete=models.PROTECT, related_name="tandas_recepcion"
     )
     fecha_hora = models.DateTimeField(default=timezone.now)
-    cantidad_embalajes = models.PositiveIntegerField()
-    peso_bruto = models.DecimalField(max_digits=10, decimal_places=2)
+    cantidad_embalajes = models.PositiveIntegerField(null=True, blank=True)  # solo en pesadas
+    peso_bruto = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     temperatura = models.DecimalField(max_digits=5, decimal_places=2)
     peso_neto = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    cantidad_paquetes = models.PositiveIntegerField(null=True, blank=True)  # solo en conteos
 
     class Meta:
         db_table = "recepcion"
@@ -124,7 +135,25 @@ class Recepcion(ModeloCreacion):
         ordering = ["fecha_hora", "id"]
         constraints = [
             models.CheckConstraint(
-                condition=Q(peso_bruto__gt=0), name="recepcion_peso_bruto_positivo"
+                condition=Q(peso_bruto__isnull=True) | Q(peso_bruto__gt=0),
+                name="recepcion_peso_bruto_positivo",
+            ),
+            # Una tanda es una pesada completa o un conteo de paquetes, nunca una mezcla.
+            models.CheckConstraint(
+                condition=Q(
+                    tipo_embalaje__isnull=False,
+                    cantidad_embalajes__isnull=False,
+                    peso_bruto__isnull=False,
+                    cantidad_paquetes__isnull=True,
+                )
+                | Q(
+                    tipo_embalaje__isnull=True,
+                    cantidad_embalajes__isnull=True,
+                    peso_bruto__isnull=True,
+                    peso_neto__isnull=True,
+                    cantidad_paquetes__gt=0,
+                ),
+                name="recepcion_pesada_o_conteo",
             ),
             models.CheckConstraint(
                 condition=Q(peso_neto__isnull=True) | Q(peso_neto__gt=0),
@@ -135,6 +164,15 @@ class Recepcion(ModeloCreacion):
     def __str__(self):
         return f"Tanda {self.pk} del lote {self.lote.codigo}"
 
+    @property
+    def es_conteo(self):
+        return self.cantidad_paquetes is not None
+
+    @property
+    def cantidad(self):
+        """Lo que aporta la tanda, en la unidad del producto: kilos netos o paquetes."""
+        return Decimal(self.cantidad_paquetes) if self.es_conteo else self.peso_neto
+
     def calcular_peso_neto(self):
         """peso_bruto − cantidad_embalajes × tara del tipo de embalaje."""
         bruto = Decimal(str(self.peso_bruto))
@@ -144,7 +182,7 @@ class Recepcion(ModeloCreacion):
     def save(self, *args, **kwargs):
         # Una tanda no se edita: el peso neto se calcula al crearla y queda fijo, aunque
         # después cambie la tara del tipo de embalaje.
-        if self._state.adding:
+        if self._state.adding and self.peso_bruto is not None:
             self.peso_neto = self.calcular_peso_neto()
             update_fields = kwargs.get("update_fields")
             if update_fields is not None:

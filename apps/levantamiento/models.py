@@ -13,6 +13,7 @@ from django.db.models import Q
 
 from apps.core.models import ModeloCreacion
 from apps.inventario.models import EstadoLote, EstadoProducto, Lote
+from apps.maestros import unidades
 from apps.maestros.models import Producto, Ubicacion
 
 
@@ -86,7 +87,7 @@ class InventarioInicialDetalleLote(ModeloCreacion):
     )
     estado_producto = models.CharField(max_length=10, choices=EstadoProducto.choices)
     fecha_vencimiento = models.DateField()
-    cantidad = models.DecimalField(max_digits=10, decimal_places=2)
+    cantidad = models.DecimalField(max_digits=10, decimal_places=2)  # en la unidad del producto
     estado_lote_resultante = models.CharField(
         max_length=10, choices=EstadoLote.choices, default=EstadoLote.DISPONIBLE
     )
@@ -123,7 +124,7 @@ class InventarioInicialDetalleLote(ModeloCreacion):
         ]
 
     def __str__(self):
-        return f"{self.producto} · {self.cantidad} kg"
+        return f"{self.producto} · {unidades.formatear(self.cantidad, self.producto)}"
 
 
 class InventarioInicialDetalleProducto(ModeloCreacion):
@@ -135,7 +136,7 @@ class InventarioInicialDetalleProducto(ModeloCreacion):
     producto = models.ForeignKey(
         Producto, on_delete=models.PROTECT, related_name="levantamientos_producto"
     )
-    cantidad = models.DecimalField(max_digits=10, decimal_places=2)
+    cantidad = models.DecimalField(max_digits=10, decimal_places=2)  # en la unidad del producto
 
     class Meta:
         db_table = "inventario_inicial_detalle_producto"
@@ -152,4 +153,4 @@ class InventarioInicialDetalleProducto(ModeloCreacion):
         ]
 
     def __str__(self):
-        return f"{self.producto} · {self.cantidad} kg"
+        return f"{self.producto} · {unidades.formatear(self.cantidad, self.producto)}"

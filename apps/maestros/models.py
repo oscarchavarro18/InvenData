@@ -22,7 +22,6 @@ class TipoUbicacion(models.TextChoices):
 
 class UnidadMedida(models.TextChoices):
     KG = "KG", "Kilogramo"
-    LB = "LB", "Libra"
     PAQUETE = "PAQUETE", "Paquete"
 
 
@@ -82,7 +81,13 @@ class CategoriaProducto(ModeloBase):
 
 
 class Producto(ModeloBase):
-    """Producto comercial (RF-04). `admite_transformacion` habilita su uso como origen en M4."""
+    """Producto comercial (RF-04). `admite_transformacion` habilita su uso como origen en M4.
+
+    La unidad de medida decide cómo se lleva todo su inventario (ver `apps.maestros.unidades`):
+    kilogramo con dos decimales y procesos con merma; paquete en enteros, sin merma. Por eso
+    un producto por paquete no puede ser origen de una transformación, y la unidad no cambia
+    una vez que el producto tiene movimientos.
+    """
 
     codigo = models.CharField(max_length=30, unique=True)  # código interno
     nombre = models.CharField(max_length=150)
@@ -101,11 +106,26 @@ class Producto(ModeloBase):
             models.CheckConstraint(
                 condition=Q(unidad_medida__in=UnidadMedida.values),
                 name="producto_unidad_valida",
-            )
+            ),
+            # Transformar es un proceso con merma: solo para lo que se pesa (kilogramo).
+            models.CheckConstraint(
+                condition=~Q(unidad_medida=UnidadMedida.PAQUETE, admite_transformacion=True),
+                name="producto_paquete_sin_transformacion",
+            ),
         ]
 
     def __str__(self):
         return f"{self.codigo} · {self.nombre}"
+
+    @property
+    def por_paquete(self):
+        """Se cuenta en paquetes enteros y no tiene procesos con merma."""
+        return self.unidad_medida == UnidadMedida.PAQUETE
+
+    @property
+    def admite_merma(self):
+        """Se pesa en kilos: pasa por pesaje, transformación y embultaje."""
+        return not self.por_paquete
 
 
 class Proveedor(ModeloBase):

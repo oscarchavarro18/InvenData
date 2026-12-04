@@ -368,4 +368,46 @@
         '<path d="M12 3a9 9 0 1 1-9 9"/></svg>' + form.getAttribute("data-enviando");
     });
   });
+
+  /* ---------- Conteo: la cantidad se escribe en la unidad del producto ---------- */
+  // Cada opción trae data-unidad (KG o PAQUETE) y data-simbolo. Al elegir el producto,
+  // la etiqueta dice «Cantidad (kg)» o «Cantidad (paquetes)», el campo acepta enteros si son
+  // paquetes y se ocultan el embultado y los bultos, que no aplican a lo que va por paquete.
+  // El servidor valida siempre: esto solo evita errores a quien cuenta.
+
+  document.querySelectorAll("form[data-conteo-unidad]").forEach(function (form) {
+    // data-conteo-unidad puede nombrar el campo de cantidad; por defecto, «cantidad».
+    var nombre = form.getAttribute("data-conteo-unidad") || "cantidad";
+    var producto = form.elements.namedItem("producto");
+    var cantidad = form.elements.namedItem(nombre);
+    var caja = form.querySelector('[data-campo="' + nombre + '"]');
+    if (!producto || !cantidad || !caja) { return; }
+    var etiqueta = caja.querySelector("[data-etiqueta]");
+    var ayuda = caja.querySelector("[data-ayuda]");
+    var soloPesables = ["estado_lote_resultante", "cantidad_bultos"].map(function (nombre) {
+      return form.querySelector('[data-campo="' + nombre + '"]');
+    }).filter(Boolean);
+
+    function actualizar() {
+      var opcion = producto.options[producto.selectedIndex];
+      var unidad = opcion ? opcion.getAttribute("data-unidad") : null;
+      var base = etiqueta.getAttribute("data-base") || "Cantidad";
+      if (!unidad) {
+        etiqueta.textContent = base;
+        if (ayuda) { ayuda.hidden = false; }
+        soloPesables.forEach(function (c) { c.hidden = false; });
+        return;
+      }
+      var paquete = unidad === "PAQUETE";
+      etiqueta.textContent = base + " (" + opcion.getAttribute("data-simbolo") + ")";
+      if (ayuda) { ayuda.hidden = true; }
+      cantidad.step = paquete ? "1" : "0.01";
+      cantidad.min = paquete ? "1" : "0.01";
+      cantidad.inputMode = paquete ? "numeric" : "decimal";
+      soloPesables.forEach(function (c) { c.hidden = paquete; });
+    }
+
+    producto.addEventListener("change", actualizar);
+    actualizar();
+  });
 })();

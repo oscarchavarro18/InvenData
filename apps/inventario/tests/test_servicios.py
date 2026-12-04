@@ -146,7 +146,7 @@ def test_un_traslado_no_puede_salir_y_llegar_a_la_misma_ubicacion(lote, bodega, 
 
 def test_no_se_puede_sacar_mas_de_lo_que_hay(lote, bodega, gerente):
     recibir(lote, bodega, 50, gerente)
-    with pytest.raises(ExistenciaInsuficiente, match="disponible 50.00, solicitado 50.01"):
+    with pytest.raises(ExistenciaInsuficiente, match="disponible 50,00 kg, solicitado 50,01 kg"):
         registrar_movimiento(
             lote=lote,
             tipo="DESPACHO_MAYORISTA",
@@ -159,7 +159,7 @@ def test_no_se_puede_sacar_mas_de_lo_que_hay(lote, bodega, gerente):
 
 
 def test_no_se_puede_sacar_de_donde_nunca_hubo_existencia(lote, bodega, gerente):
-    with pytest.raises(ExistenciaInsuficiente, match="disponible 0"):
+    with pytest.raises(ExistenciaInsuficiente, match="disponible 0,00 kg"):
         registrar_movimiento(
             lote=lote,
             tipo="DESPACHO_MAYORISTA",

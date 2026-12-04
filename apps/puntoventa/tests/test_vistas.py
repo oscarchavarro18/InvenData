@@ -44,7 +44,7 @@ def otro_punto(db):
 def test_vender_a_consumidor_final_desde_la_pantalla(client, admin_pdv, punto_venta, con_stock):
     client.force_login(admin_pdv)
     formulario = client.get(_nueva("consumidor")).content.decode()
-    assert "Pechuga · 30.00 kg disponibles" in formulario
+    assert "Pechuga · 30,00 kg disponibles" in formulario
 
     respuesta = client.post(
         _nueva("consumidor"),
@@ -177,7 +177,7 @@ def test_el_tablero_del_pdv_muestra_las_ventas_de_hoy(client, admin_pdv, punto_v
     )
     client.force_login(admin_pdv)
     respuesta = client.get(reverse("inicio"))
-    assert respuesta.context["ventas_hoy"] == {"ventas": 1, "kg": Decimal("2")}
+    assert respuesta.context["ventas_hoy"] == {"ventas": 1, "totales": {"KG": Decimal("2")}}
     assert "Ventas de hoy" in respuesta.content.decode()
 
 

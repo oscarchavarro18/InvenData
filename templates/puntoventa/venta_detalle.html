@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load unidades %}
 {% block titulo %}{{ venta }} · InvenData{% endblock %}
 {% block encabezado %}Venta · {{ canal.titulo }}{% endblock %}
 {% block contenido %}
@@ -30,11 +31,11 @@
         <tr>
           <td class="tabla__principal">{{ linea.producto.nombre }}</td>
           <td data-label="Código">{{ linea.producto.codigo }}</td>
-          <td data-label="Cantidad" class="num">{{ linea.cantidad|floatformat:2 }} kg</td>
+          <td data-label="Cantidad" class="num">{{ linea.cantidad|en_unidad:linea.producto }}</td>
         </tr>
         {% endfor %}
       </tbody>
-      <tfoot><tr><td colspan="2" class="num">Total</td><td class="num">{{ total|floatformat:2 }} kg</td></tr></tfoot>
+      <tfoot><tr><td colspan="2" class="num">Total</td><td class="num">{{ totales|totales_por_unidad:"—" }}</td></tr></tfoot>
     </table>
   </div>
 </section>

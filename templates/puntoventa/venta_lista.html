@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load unidades %}
 {% block titulo %}Ventas · InvenData{% endblock %}
 {% block encabezado %}Ventas del punto de venta{% endblock %}
 {% block contenido %}
@@ -34,7 +35,7 @@
           {% if tipo == "restaurante" %}<td data-label="Restaurante">{{ venta.cliente.razon_social }}</td>{% endif %}
           <td data-label="Fecha">{{ venta.fecha|date:"d/m/Y" }}</td>
           <td data-label="Productos" class="num">{{ venta.n_productos }}</td>
-          <td data-label="Total" class="num">{{ venta.kg|floatformat:2 }} kg</td>
+          <td data-label="Total" class="num">{{ venta.totales|totales_por_unidad:"—" }}</td>
           <td data-label="Atendió">{{ venta.usuario.nombre_completo }}</td>
         </tr>
         {% empty %}

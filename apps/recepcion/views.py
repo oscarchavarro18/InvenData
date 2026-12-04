@@ -16,7 +16,8 @@ from apps.auditoria.models import AccionAuditoria
 from apps.auditoria.servicios import instantanea, ip_de, registrar
 from apps.core.permisos import acceso_bodega, operador_de_recepcion
 from apps.inventario.models import Lote
-from apps.recepcion.forms import DocumentoForm, LineaForm, LoteForm, TandaForm
+from apps.maestros import unidades
+from apps.recepcion.forms import ConteoForm, DocumentoForm, LineaForm, LoteForm, TandaForm
 from apps.recepcion.models import (
     DocumentoProveedor,
     DocumentoProveedorLinea,
@@ -32,6 +33,7 @@ from apps.recepcion.servicios import (
     crear_lote_recepcion,
     eliminar_linea,
     eliminar_lote_sin_pesadas,
+    registrar_conteo_paquetes,
     registrar_pesada,
 )
 
@@ -113,7 +115,7 @@ def _filas_del_documento(documento, con_formularios=False):
         recibido = CERO
         for lote in linea.lotes.all():
             lista = list(lote.tandas.all())
-            total = sum((t.peso_neto for t in lista), CERO)
+            total = sum((t.cantidad for t in lista), CERO)
             recibido += total
             detalle_lotes.append({"lote": lote, "tandas": lista, "total": total})
         if cerrado:
@@ -136,14 +138,16 @@ def _pendientes_de_cierre(filas):
     """Lo que conviene revisar antes de cerrar: (impiden, avisan)."""
     impiden, avisan = [], []
     for fila in filas:
-        nombre = fila["linea"].producto.nombre
+        producto = fila["linea"].producto
         if not fila["lotes"]:
-            avisan.append(f"{nombre} no tiene lotes: se cerrará con 0 kg recibidos.")
+            cero = unidades.formatear(CERO, producto)
+            avisan.append(f"{producto.nombre} no tiene lotes: se cerrará con {cero} recibidos.")
         for item in fila["lotes"]:
             if not item["tandas"]:
-                impiden.append(f"El lote {item['lote'].codigo} no tiene pesadas.")
+                que = "conteos" if producto.por_paquete else "pesadas"
+                impiden.append(f"El lote {item['lote'].codigo} no tiene {que}.")
     if filas and all(not f["lotes"] for f in filas):
-        impiden.append("Todavía no hay ninguna pesada registrada.")
+        impiden.append("Todavía no hay nada recibido.")
     return impiden, avisan
 
 
@@ -238,7 +242,7 @@ def lote_crear(request, pk):
         request,
         LoteForm(request.POST),
         _con_rastro(request, lambda **d: crear_lote_recepcion(linea=linea, **d)),
-        "Lote creado. Registre ahora sus pesadas.",
+        "Lote creado. Registre ahora lo recibido.",
     )
     return _volver(linea.documento_proveedor_id, f"linea-{linea.pk}")
 
@@ -265,15 +269,32 @@ def lote_eliminar(request, pk):
 @operador_de_recepcion
 @require_POST
 def pesada_registrar(request, pk):
-    lote = get_object_or_404(Lote.objects.select_related("documento_proveedor_linea"), pk=pk)
+    return _registrar_tanda(
+        request, pk, TandaForm, registrar_pesada, "Pesada registrada en el lote {codigo}."
+    )
+
+
+@operador_de_recepcion
+@require_POST
+def conteo_registrar(request, pk):
+    """Paquetes recibidos de un lote de producto por paquete: se cuentan, no se pesan."""
+    return _registrar_tanda(
+        request, pk, ConteoForm, registrar_conteo_paquetes, "Conteo registrado en el lote {codigo}."
+    )
+
+
+def _registrar_tanda(request, pk, formulario, servicio, exito):
+    lote = get_object_or_404(
+        Lote.objects.select_related("documento_proveedor_linea", "producto"), pk=pk
+    )
     if lote.documento_proveedor_linea_id is None:
-        messages.error(request, "Solo se pesan lotes que vienen de una recepción.")
+        messages.error(request, "Solo se reciben lotes que vienen de una recepción.")
         return redirect("recepcion:documento_lista")
     _aplicar(
         request,
-        TandaForm(request.POST),
-        _con_rastro(request, lambda **d: registrar_pesada(lote=lote, usuario=request.user, **d)),
-        f"Pesada registrada en el lote {lote.codigo}.",
+        formulario(request.POST),
+        _con_rastro(request, lambda **d: servicio(lote=lote, usuario=request.user, **d)),
+        exito.format(codigo=lote.codigo),
     )
     return _volver(lote.documento_proveedor_linea.documento_proveedor_id, f"lote-{lote.pk}")
 

@@ -127,7 +127,10 @@ def ajuste_bodega(request, lote_id, ubicacion_id):
         lote_id=lote_id,
         ubicacion_id=ubicacion_id,
     )
-    form = AjusteForm(request.POST if request.method == "POST" else None)
+    form = AjusteForm(
+        request.POST if request.method == "POST" else None,
+        unidad=existencia.lote.producto.unidad_medida,
+    )
 
     def ejecutar(datos):
         ajustar_bodega(
@@ -142,6 +145,7 @@ def ajuste_bodega(request, lote_id, ubicacion_id):
     contexto = {
         "titulo": f"Lote {existencia.lote.codigo} en {existencia.ubicacion.nombre}",
         "actual": existencia.cantidad,
+        "producto": existencia.lote.producto,
     }
     return _formulario_de_ajuste(request, form, ejecutar, volver, contexto)
 

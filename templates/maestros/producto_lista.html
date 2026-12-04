@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load unidades %}
 {% block titulo %}Productos · InvenData{% endblock %}
 {% block encabezado %}Productos{% endblock %}
 {% block contenido %}
@@ -37,7 +38,7 @@
           </td>
           <td data-label="Categoría">{{ producto.categoria.nombre }}</td>
           <td data-label="Unidad">{{ producto.get_unidad_medida_display }}</td>
-          <td data-label="Existencia" class="num">{{ producto.existencia|default_if_none:0|floatformat:2 }} kg</td>
+          <td data-label="Existencia" class="num">{{ producto.existencia|default_if_none:0|en_unidad:producto }}</td>
           <td data-label="Estado">
             {% if producto.activo %}<span class="pill pill--verde">Activo</span>{% else %}<span class="pill pill--gris">Inactivo</span>{% endif %}
           </td>

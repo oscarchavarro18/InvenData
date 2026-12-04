@@ -19,7 +19,7 @@ def test_el_tablero_vacio_muestra_ceros(con_sesion):
     respuesta = con_sesion.get(reverse("inicio"))
     assert respuesta.status_code == 200
     assert respuesta.context["documentos_abiertos"] == 0
-    assert respuesta.context["kg_en_bodega"] == Decimal("0")
+    assert respuesta.context["existencia_en_bodega"] == {}
     assert respuesta.context["n_por_vencer"] == 0
     contenido = respuesta.content.decode()
     assert "Todavía no hay recepciones" in contenido
@@ -45,7 +45,7 @@ def test_muestra_existencia_y_lotes_por_vencer(con_sesion, lote, datos_lote, bod
 
     respuesta = con_sesion.get(reverse("inicio"))
 
-    assert respuesta.context["kg_en_bodega"] == Decimal("42.50")
+    assert respuesta.context["existencia_en_bodega"] == {"KG": Decimal("42.50")}
     assert respuesta.context["lotes_con_existencia"] == 1
     assert respuesta.context["n_por_vencer"] == 1
     contenido = respuesta.content.decode()

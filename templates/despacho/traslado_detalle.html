@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load unidades %}
 {% block titulo %}{{ traslado.consecutivo }} · InvenData{% endblock %}
 {% block encabezado %}Traslado a punto de venta{% endblock %}
 {% block contenido %}
@@ -50,14 +51,14 @@
   </div>
   <div class="tabla-caja">
     <table class="tabla tabla--densa tabla--apilada tabla--formulario">
-      <thead><tr><th>Lote</th><th>Producto</th><th class="num">Declarado</th><th>Peso verificado (kg)</th></tr></thead>
+      <thead><tr><th>Lote</th><th>Producto</th><th class="num">Declarado</th><th>Verificado (pesado o contado)</th></tr></thead>
       <tbody>
         {% for detalle, campo in verificacion.campos_de_peso %}
         <tr>
           <td class="tabla__principal">{{ detalle.lote.codigo }}</td>
           <td data-label="Producto">{{ detalle.lote.producto.nombre }}</td>
-          <td data-label="Declarado" class="num">{{ detalle.cantidad|floatformat:2 }} kg</td>
-          <td data-label="Peso verificado (kg)">{{ campo }}{% for error in campo.errors %}<div class="campo__error">{{ error }}</div>{% endfor %}</td>
+          <td data-label="Declarado" class="num">{{ detalle.cantidad|en_unidad:detalle.lote.producto }}</td>
+          <td data-label="Verificado">{{ campo }}<span class="tabla__secundario">{{ detalle.lote.producto|simbolo }}</span>{% for error in campo.errors %}<div class="campo__error">{{ error }}</div>{% endfor %}</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -86,8 +87,8 @@
         <tr>
           <td>{% if user.ve_bodega %}<a class="tabla__principal" href="{% url 'inventario:lote_detalle' detalle.lote_id %}">{{ detalle.lote.codigo }}</a>{% else %}<span class="tabla__principal">{{ detalle.lote.codigo }}</span>{% endif %}</td>
           <td data-label="Producto">{{ detalle.lote.producto.nombre }}</td>
-          <td data-label="Declarado" class="num">{{ detalle.cantidad|floatformat:2 }} kg</td>
-          <td data-label="Verificado" class="num">{% if detalle.cantidad_verificada is not None %}{{ detalle.cantidad_verificada|floatformat:2 }} kg{% else %}—{% endif %}</td>
+          <td data-label="Declarado" class="num">{{ detalle.cantidad|en_unidad:detalle.lote.producto }}</td>
+          <td data-label="Verificado" class="num">{{ detalle.cantidad_verificada|en_unidad:detalle.lote.producto }}</td>
         </tr>
         {% endfor %}
       </tbody>

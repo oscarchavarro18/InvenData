@@ -13,8 +13,9 @@ from django.utils import timezone
 
 from apps.despacho.models import EstadoTraslado, TrasladoPdv
 from apps.embultaje.models import EmbultajeRegistro, EstadoPedido, Pedido
-from apps.inventario.consultas import kg_en_bodega, lotes_con_existencia
+from apps.inventario.consultas import existencia_en_bodega, lotes_con_existencia
 from apps.inventario.models import EstadoLote, Lote, Movimiento, TipoMovimiento
+from apps.maestros import unidades
 from apps.puntoventa.consultas import _rango
 from apps.recepcion.models import DocumentoProveedor, EstadoDocumento
 from apps.transformacion.models import EstadoOrden, OrdenTransformacion
@@ -24,11 +25,15 @@ MAXIMO_PENDIENTES = 12
 
 
 def _movido_hoy(tipo):
+    """Lo movido hoy con ese tipo, sumado por unidad: {unidad: total}."""
     inicio, fin = _rango(timezone.localdate(), timezone.localdate())
-    total = Movimiento.objects.filter(
-        tipo=tipo, fecha_hora__gte=inicio, fecha_hora__lt=fin
-    ).aggregate(t=Sum("cantidad"))["t"]
-    return total or CERO
+    pares = (
+        Movimiento.objects.filter(tipo=tipo, fecha_hora__gte=inicio, fecha_hora__lt=fin)
+        .values_list("lote__producto__unidad_medida")
+        .annotate(t=Sum("cantidad"))
+        .order_by()
+    )
+    return unidades.totales(pares)
 
 
 def _plural(n, singular, plural):
@@ -47,7 +52,7 @@ def _rechazados_sin_corregir():
 
 
 def cadena_del_dia():
-    """Las seis etapas de la operación con lo movido hoy y lo que sigue abierto."""
+    """Las seis etapas de la operación con lo movido hoy (por unidad) y lo que sigue abierto."""
     abiertos = DocumentoProveedor.objects.filter(estado=EstadoDocumento.ABIERTO).count()
     borradores = OrdenTransformacion.objects.filter(estado=EstadoOrden.BORRADOR).count()
     por_cerrar = _lotes_por_cerrar().count()
@@ -59,7 +64,7 @@ def cadena_del_dia():
             "id": "recepcion",
             "paso": "01",
             "nombre": "Recepción",
-            "kg": _movido_hoy(TipoMovimiento.RECEPCION),
+            "totales": _movido_hoy(TipoMovimiento.RECEPCION),
             "nota": _plural(abiertos, "documento abierto", "documentos abiertos"),
             "alerta": False,
         },
@@ -67,7 +72,7 @@ def cadena_del_dia():
             "id": "almacen",
             "paso": "02",
             "nombre": "Almacén",
-            "kg": kg_en_bodega(),
+            "totales": existencia_en_bodega(),
             "nota": _plural(lotes, "lote con existencia", "lotes con existencia"),
             "alerta": False,
         },
@@ -75,7 +80,7 @@ def cadena_del_dia():
             "id": "transformacion",
             "paso": "03",
             "nombre": "Transformación",
-            "kg": _movido_hoy(TipoMovimiento.PRODUCCION_TRANSFORMACION),
+            "totales": _movido_hoy(TipoMovimiento.PRODUCCION_TRANSFORMACION),
             "nota": _plural(borradores, "orden en borrador", "órdenes en borrador"),
             "alerta": False,
         },
@@ -83,7 +88,7 @@ def cadena_del_dia():
             "id": "embultaje",
             "paso": "04",
             "nombre": "Embultaje",
-            "kg": _movido_hoy(TipoMovimiento.EMBULTAJE),
+            "totales": _movido_hoy(TipoMovimiento.EMBULTAJE),
             "nota": _plural(por_cerrar, "lote por cerrar", "lotes por cerrar"),
             "alerta": False,
         },
@@ -91,7 +96,7 @@ def cadena_del_dia():
             "id": "traslados",
             "paso": "05",
             "nombre": "Traslados a PDV",
-            "kg": _movido_hoy(TipoMovimiento.TRASLADO_PDV),
+            "totales": _movido_hoy(TipoMovimiento.TRASLADO_PDV),
             "nota": f"{enviados} por verificar",
             "alerta": enviados > 0,
         },
@@ -99,7 +104,7 @@ def cadena_del_dia():
             "id": "despacho",
             "paso": "06",
             "nombre": "Despacho",
-            "kg": _movido_hoy(TipoMovimiento.DESPACHO_MAYORISTA),
+            "totales": _movido_hoy(TipoMovimiento.DESPACHO_MAYORISTA),
             "nota": _plural(alistados, "pedido alistado", "pedidos alistados"),
             "alerta": False,
         },
@@ -151,7 +156,8 @@ def pendientes(usuario):
             _pendiente(
                 "transformacion",
                 f"Confirmar la orden {orden.consecutivo}",
-                f"{orden.lote_origen.producto.nombre} · {orden.cantidad_consumida} kg "
+                f"{orden.lote_origen.producto.nombre} · "
+                f"{unidades.formatear(orden.cantidad_consumida, orden.lote_origen)} "
                 f"del lote {orden.lote_origen.codigo}",
                 orden.fecha_hora,
                 reverse("transformacion:orden_detalle", args=[orden.pk]),

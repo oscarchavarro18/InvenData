@@ -34,6 +34,7 @@ from apps.embultaje.consultas import UBICACIONES_DE_ALISTAMIENTO
 from apps.embultaje.models import AlistamientoDetalle, EstadoPedido, Pedido
 from apps.inventario.models import Lote, TipoMovimiento
 from apps.inventario.servicios import registrar_movimiento
+from apps.maestros import unidades
 from apps.maestros.models import TipoUbicacion
 from apps.puntoventa.models import TipoMovimientoPdv
 from apps.puntoventa.servicios import registrar_movimiento_pdv
@@ -80,6 +81,15 @@ def _decimal(valor, nombre, limite, permite_cero=False):
         raise DespachoInvalido(f"{nombre} debe ser mayor que cero.")
     if numero >= limite:
         raise DespachoInvalido(f"{nombre} es demasiado grande.")
+    return numero
+
+
+def _cantidad(valor, nombre, producto, permite_cero=False):
+    """Cantidad en la unidad del producto: como `_decimal` y, si va por paquete, entera."""
+    numero = _decimal(valor, nombre, LIMITE_KG, permite_cero=permite_cero)
+    error = unidades.problema(numero, producto)
+    if error:
+        raise DespachoInvalido(f"{nombre}: {error[0].lower()}{error[1:]}")
     return numero
 
 
@@ -149,7 +159,7 @@ def despachar_pedido(
     alistados = {
         detalle.pk: detalle
         for detalle in AlistamientoDetalle.objects.filter(pedido_linea__pedido=pedido)
-        .select_related("lote", "ubicacion")
+        .select_related("lote__producto", "ubicacion")
         .order_by("pk")
     }
     recibidos = [datos["alistamiento"].pk for datos in lineas]
@@ -172,8 +182,10 @@ def despachar_pedido(
     )
     for datos in lineas:
         alistamiento = alistados[datos["alistamiento"].pk]
-        cantidad = _decimal(
-            datos.get("cantidad"), f"La cantidad del lote {alistamiento.lote}", LIMITE_KG
+        cantidad = _cantidad(
+            datos.get("cantidad"),
+            f"La cantidad del lote {alistamiento.lote}",
+            alistamiento.lote.producto,
         )
         registrar_movimiento(
             lote=alistamiento.lote,
@@ -336,11 +348,12 @@ def crear_traslado(
     validadas = []
     for datos in lineas:
         lote = datos["lote"]
-        cantidad = _decimal(datos.get("cantidad"), f"La cantidad del lote {lote}", LIMITE_KG)
+        cantidad = _cantidad(datos.get("cantidad"), f"La cantidad del lote {lote}", lote.producto)
         disponible = disponibles.get(lote.pk, CERO)
         if cantidad > disponible:
+            hay = unidades.formatear(disponible, lote.producto)
             raise DespachoInvalido(
-                f"Del lote {lote} en {origen.nombre} solo hay {disponible} kg disponibles."
+                f"Del lote {lote} en {origen.nombre} solo hay {hay} disponibles."
             )
         validadas.append((lote, cantidad))
 
@@ -362,12 +375,16 @@ def crear_traslado(
 
 
 def _verificadas(detalles, verificadas):
-    """Lo pesado en el PDV, una cifra por cada línea del traslado (RF-42)."""
+    """Lo verificado en el PDV, una cifra por línea en la unidad del producto (RF-42): kilos
+    pesados o paquetes contados."""
     if set(verificadas) != {d.pk for d in detalles}:
-        raise DespachoInvalido("Pese y registre todas las líneas del traslado.")
+        raise DespachoInvalido("Pese o cuente y registre todas las líneas del traslado.")
     return {
-        d.pk: _decimal(
-            verificadas[d.pk], f"El peso del lote {d.lote}", LIMITE_KG, permite_cero=True
+        d.pk: _cantidad(
+            verificadas[d.pk],
+            f"Lo verificado del lote {d.lote}",
+            d.lote.producto,
+            permite_cero=True,
         )
         for d in detalles
     }
@@ -392,7 +409,7 @@ def aceptar_traslado(*, traslado, usuario, nombre_coincide, verificadas, ip=None
     distintas = [d.lote.codigo for d in detalles if pesos[d.pk] != d.cantidad]
     if distintas:
         raise DespachoInvalido(
-            f"El peso no coincide en {', '.join(distintas)}: rechace el traslado con su "
+            f"Lo verificado no coincide en {', '.join(distintas)}: rechace el traslado con su "
             "observación (RN-28)."
         )
 
@@ -441,7 +458,7 @@ def rechazar_traslado(*, traslado, usuario, observacion, verificadas=None, ip=No
     _exigir_decision(usuario, traslado)
     observacion = _texto(observacion, "El motivo del rechazo")
     if verificadas:
-        detalles = list(traslado.detalles.select_related("lote"))
+        detalles = list(traslado.detalles.select_related("lote__producto"))
         pesos = _verificadas(detalles, verificadas)
         for detalle in detalles:
             detalle.cantidad_verificada = pesos[detalle.pk]

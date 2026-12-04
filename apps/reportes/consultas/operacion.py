@@ -191,7 +191,7 @@ def por_vencer(*, dias):
                 "estado_producto": lote.get_estado_producto_display(),
                 "vence": lote.fecha_vencimiento,
                 "dias": lote.dias_restantes,
-                "kg": lote.kg,
+                "kg": lote.cantidad,
                 "ubicaciones": ", ".join(donde[lote.pk]),
                 "vencido": vencido,
             }

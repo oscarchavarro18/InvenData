@@ -31,7 +31,6 @@ from apps.despacho.forms import (
 )
 from apps.despacho.models import DespachoMayorista, EstadoTraslado, TrasladoPdv
 from apps.despacho.servicios import (
-    CERO,
     ErrorDespacho,
     aceptar_traslado,
     agregar_observacion,
@@ -43,6 +42,7 @@ from apps.despacho.servicios import (
 )
 from apps.embultaje.models import AlistamientoDetalle, EstadoPedido, Pedido
 from apps.inventario.servicios import ErrorInventario
+from apps.maestros import unidades
 from apps.puntoventa.servicios import ErrorPuntoVenta
 
 ERRORES_DE_NEGOCIO = (ErrorDespacho, ErrorInventario, ErrorPuntoVenta)
@@ -136,7 +136,9 @@ def despacho_detalle(request, pk):
     contexto = {
         "despacho": despacho,
         "detalles": detalles,
-        "total": sum((d.cantidad for d in detalles), CERO),
+        "totales": unidades.totales(
+            (d.alistamiento_detalle.lote.producto.unidad_medida, d.cantidad) for d in detalles
+        ),
         "evidencias": Evidencia.objects.filter(entidad=ENTIDAD, registro_id=despacho.pk),
         "trazos": _trazos_svg(despacho.firma_recibe_digital),
         "entrega_form": EntregaForm() if sin_entrega and request.user.puede_operar_bodega else None,
@@ -318,7 +320,9 @@ def traslado_detalle(request, pk, verificacion=None):
 def traslado_decidir(request, pk):
     """El PDV acepta o rechaza lo recibido, según el botón que pulse (RF-42, RF-43)."""
     traslado = _traslado_visible(request, pk)
-    form = VerificacionForm(request.POST, detalles=traslado.detalles.select_related("lote"))
+    form = VerificacionForm(
+        request.POST, detalles=traslado.detalles.select_related("lote__producto")
+    )
     if not form.is_valid():
         return traslado_detalle(request, pk, verificacion=form)
     aceptar = request.POST.get("accion") == "aceptar"

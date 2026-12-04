@@ -230,7 +230,7 @@ def test_un_cliente_inactivo_no_compra(punto_venta, admin_pdv, con_stock, restau
 def test_ventas_del_dia_suma_los_dos_canales(punto_venta, admin_pdv, con_stock, restaurante):
     vender(punto_venta, admin_pdv, [linea(con_stock, "2")])
     remitir(punto_venta, admin_pdv, restaurante, [linea(con_stock, "3")])
-    assert ventas_del_dia(punto_venta) == {"ventas": 2, "kg": Decimal("5")}
+    assert ventas_del_dia(punto_venta) == {"ventas": 2, "totales": {"KG": Decimal("5")}}
 
 
 def test_el_historial_muestra_entradas_y_ventas_del_rango(
@@ -246,6 +246,6 @@ def test_el_historial_muestra_entradas_y_ventas_del_rango(
         ("ENTRADA_TRASLADO", True),
         ("VENTA", False),
     ]
-    assert totales_del_rango(punto_venta, hoy, hoy) == (Decimal("30"), Decimal("2"))
+    assert totales_del_rango(punto_venta, hoy, hoy) == ({"KG": Decimal("30")}, {"KG": Decimal("2")})
     ayer = hoy - timedelta(days=1)
     assert historial_pdv(punto_venta, ayer, ayer) == []

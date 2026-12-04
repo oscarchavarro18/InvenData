@@ -10,9 +10,9 @@ from apps.maestros.models import TipoEmbalaje, Ubicacion
 from apps.recepcion.models import DocumentoProveedorLinea, Recepcion
 from apps.recepcion.servicios import (
     RecepcionInvalida,
+    cantidad_recibida,
     crear_lote_recepcion,
     diferencia_de_linea,
-    peso_recibido,
     registrar_pesada,
 )
 
@@ -217,7 +217,7 @@ def test_no_se_pesa_en_un_documento_cerrado(pesada, linea):
 
 
 def test_sin_pesadas_no_hay_peso_recibido(linea):
-    assert peso_recibido(linea) == Decimal("0")
+    assert cantidad_recibida(linea) == Decimal("0")
     assert diferencia_de_linea(linea) == Decimal("100")
 
 
@@ -228,7 +228,7 @@ def test_peso_recibido_suma_todas_las_tandas_de_todos_los_lotes(pesada, linea):
         linea=linea, estado_producto="FRESCO", fecha_vencimiento=date(2026, 12, 15)
     )
     registrar_pesada(**{**pesada, "lote": segundo})  # 37.50
-    assert peso_recibido(linea) == Decimal("112.50")
+    assert cantidad_recibida(linea) == Decimal("112.50")
     assert diferencia_de_linea(linea) == Decimal("-12.50")
 
 
@@ -241,15 +241,15 @@ def test_peso_recibido_ignora_las_tandas_de_otras_lineas(pesada, linea, producto
     )
     registrar_pesada(**pesada)
     registrar_pesada(**{**pesada, "lote": lote_otra})
-    assert peso_recibido(linea) == Decimal("37.50")
-    assert peso_recibido(otra) == Decimal("37.50")
+    assert cantidad_recibida(linea) == Decimal("37.50")
+    assert cantidad_recibida(otra) == Decimal("37.50")
 
 
 def test_peso_recibido_es_una_sola_consulta(pesada, linea):
     registrar_pesada(**pesada)
     registrar_pesada(**pesada)
     with CaptureQueriesContext(connection) as consultas:
-        peso_recibido(linea)
+        cantidad_recibida(linea)
     assert len(consultas) == 1
 
 
