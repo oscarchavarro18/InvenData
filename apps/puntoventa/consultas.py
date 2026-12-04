@@ -66,7 +66,8 @@ def historial_pdv(ubicacion, desde, hasta, producto=None):
 
 
 def totales_del_rango(ubicacion, desde, hasta, producto=None):
-    """Total que entró y total que salió del punto en el rango (ventas y ajustes)."""
+    """Lo que entró y lo que salió del punto en el rango (ventas y ajustes), cada uno sumado
+    por unidad: ({unidad: total}, {unidad: total})."""
     inicio, fin = _rango(desde, hasta)
     movimientos = MovimientoPuntoVenta.objects.filter(
         ubicacion=ubicacion, fecha_hora__gte=inicio, fecha_hora__lt=fin
@@ -75,7 +76,13 @@ def totales_del_rango(ubicacion, desde, hasta, producto=None):
         movimientos = movimientos.filter(producto=producto)
 
     def total(sentido):
-        return movimientos.filter(sentido=sentido).aggregate(t=Sum("cantidad"))["t"] or CERO
+        pares = (
+            movimientos.filter(sentido=sentido)
+            .values_list("producto__unidad_medida")
+            .annotate(t=Sum("cantidad"))
+            .order_by()
+        )
+        return unidades.totales(pares)
 
     return total(SentidoMovimientoPdv.ENTRADA), total(SentidoMovimientoPdv.SALIDA)
 

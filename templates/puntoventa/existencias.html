@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load unidades %}
 {% block titulo %}Existencia del punto de venta · InvenData{% endblock %}
 {% block encabezado %}Existencia del punto de venta{% endblock %}
 {% block contenido %}
@@ -27,7 +28,7 @@
         <tr>
           <td class="tabla__principal">{{ fila.producto.nombre }}</td>
           <td data-label="Código">{{ fila.producto.codigo }}</td>
-          <td data-label="Cantidad" class="num">{{ fila.cantidad|floatformat:2 }} kg</td>
+          <td data-label="Cantidad" class="num">{{ fila.cantidad|en_unidad:fila.producto }}</td>
           <td data-label="Actualizado">{{ fila.actualizado_en|date:"d/m/Y H:i" }}</td>
           {% if user.es_gerente %}<td><a class="boton boton--claro boton--chico" href="{% url 'conteo:ajuste_pdv' %}?ubicacion={{ punto.pk }}&amp;producto={{ fila.producto_id }}">Ajustar</a></td>{% endif %}
         </tr>

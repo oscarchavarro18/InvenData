@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load unidades %}
 {% block titulo %}{{ conteo }} · InvenData{% endblock %}
 {% block encabezado %}Conteo físico{% endblock %}
 {% block contenido %}
@@ -20,7 +21,7 @@
         <tr>
           <td class="tabla__principal">{{ fila.detalle.producto.nombre }}</td>
           <td data-label="Contados" class="num">{{ fila.detalle.cantidad_bultos }}</td>
-          <td data-label="Sistema" class="num">{{ fila.kg_sistema|floatformat:2 }} kg</td>
+          <td data-label="Sistema" class="num">{{ fila.en_sistema|en_unidad:fila.detalle.producto }}</td>
           {% if user.es_gerente %}
           <td>{% if conteo.ubicacion.tipo == "PUNTO_VENTA" %}<a class="boton boton--claro boton--chico" href="{% url 'conteo:ajuste_pdv' %}?ubicacion={{ conteo.ubicacion_id }}&amp;producto={{ fila.detalle.producto_id }}">Ajustar</a>{% else %}<a class="boton boton--claro boton--chico" href="{% url 'inventario:existencias' %}?ubicacion={{ conteo.ubicacion_id }}&amp;q={{ fila.detalle.producto.codigo }}">Ver lotes</a>{% endif %}</td>
           {% endif %}
@@ -30,7 +31,7 @@
     </table>
   </div>
   <div class="tarjeta__cuerpo">
-    <p class="campo__ayuda">La comparación es informal a propósito: el conteo va en bultos y el sistema en kg (RF-52). Si hay una diferencia real, el Gerente registra un ajuste con su motivo y justificación (RF-53). En bodega el ajuste se hace por lote, desde el inventario.</p>
+    <p class="campo__ayuda">La comparación es informal a propósito: el conteo va en bultos y el sistema en la unidad de cada producto, kilos o paquetes (RF-52). Si hay una diferencia real, el Gerente registra un ajuste con su motivo y justificación (RF-53). En bodega el ajuste se hace por lote, desde el inventario.</p>
   </div>
 </section>
 {% endblock %}

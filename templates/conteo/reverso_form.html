@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load unidades %}
 {% block titulo %}Reversar movimiento · InvenData{% endblock %}
 {% block encabezado %}Reversar movimiento{% endblock %}
 {% block contenido %}
@@ -8,7 +9,7 @@
   <div class="tarjeta__cabeza"><h2>{{ movimiento.get_tipo_display }}</h2></div>
   <div class="datos">
     <div><div class="dato__etiqueta">Fecha</div><div class="dato__valor">{{ movimiento.fecha_hora|date:"d/m/Y H:i" }}</div></div>
-    <div><div class="dato__etiqueta">Cantidad</div><div class="dato__valor">{{ movimiento.cantidad|floatformat:2 }} kg</div></div>
+    <div><div class="dato__etiqueta">Cantidad</div><div class="dato__valor">{% if movimiento.lote %}{{ movimiento.cantidad|en_unidad:movimiento.lote }}{% else %}{{ movimiento.cantidad|en_unidad:movimiento.producto }}{% endif %}</div></div>
     {% if movimiento.lote %}<div><div class="dato__etiqueta">Lote</div><div class="dato__valor">{{ movimiento.lote.codigo }}</div></div>{% endif %}
     {% if movimiento.producto %}<div><div class="dato__etiqueta">Producto</div><div class="dato__valor">{{ movimiento.producto.nombre }}</div></div>{% endif %}
   </div>

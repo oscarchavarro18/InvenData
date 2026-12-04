@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load unidades %}
 {% block titulo %}{{ despacho }} · InvenData{% endblock %}
 {% block encabezado %}Despacho mayorista{% endblock %}
 {% block contenido %}
@@ -31,7 +32,7 @@
   <div class="tarjeta__cabeza"><h2>Líneas</h2></div>
   <div class="tabla-caja">
     <table class="tabla tabla--apilada">
-      <thead><tr><th>Lote</th><th>Producto</th><th>Sale de</th><th class="num">Bultos o cajas</th><th class="num">Peso</th><th>Vence</th></tr></thead>
+      <thead><tr><th>Lote</th><th>Producto</th><th>Sale de</th><th class="num">Bultos o cajas</th><th class="num">Cantidad</th><th>Vence</th></tr></thead>
       <tbody>
         {% for detalle in detalles %}
         <tr>
@@ -39,12 +40,12 @@
           <td data-label="Producto">{{ detalle.alistamiento_detalle.lote.producto.nombre }}</td>
           <td data-label="Sale de">{{ detalle.alistamiento_detalle.ubicacion.nombre }}</td>
           <td data-label="Bultos o cajas" class="num">{{ detalle.cantidad_bultos_cajas|default_if_none:"—" }}</td>
-          <td data-label="Peso" class="num">{{ detalle.cantidad|floatformat:2 }} kg</td>
+          <td data-label="Cantidad" class="num">{{ detalle.cantidad|en_unidad:detalle.alistamiento_detalle.lote.producto }}</td>
           <td data-label="Vence">{{ detalle.alistamiento_detalle.lote.fecha_vencimiento|date:"d/m/Y" }}</td>
         </tr>
         {% endfor %}
       </tbody>
-      <tfoot><tr><td colspan="4" class="num">Total</td><td class="num">{{ total|floatformat:2 }} kg</td><td></td></tr></tfoot>
+      <tfoot><tr><td colspan="4" class="num">Total</td><td class="num">{{ totales|totales_por_unidad:"—" }}</td><td></td></tr></tfoot>
     </table>
   </div>
 </section>

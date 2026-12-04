@@ -246,6 +246,6 @@ def test_el_historial_muestra_entradas_y_ventas_del_rango(
         ("ENTRADA_TRASLADO", True),
         ("VENTA", False),
     ]
-    assert totales_del_rango(punto_venta, hoy, hoy) == (Decimal("30"), Decimal("2"))
+    assert totales_del_rango(punto_venta, hoy, hoy) == ({"KG": Decimal("30")}, {"KG": Decimal("2")})
     ayer = hoy - timedelta(days=1)
     assert historial_pdv(punto_venta, ayer, ayer) == []

@@ -5,8 +5,9 @@ from decimal import Decimal
 from django import forms
 from django.utils import timezone
 
-from apps.core.forms import EstiloMixin
+from apps.core.forms import EstiloMixin, SelectorProducto, campo_cantidad
 from apps.inventario.models import MotivoAjuste
+from apps.maestros import unidades
 from apps.maestros.models import Producto, Ubicacion
 from apps.puntoventa.models import SentidoMovimientoPdv
 
@@ -53,7 +54,11 @@ LineaConteoFormSet = forms.formset_factory(LineaConteoForm, extra=8, max_num=100
 
 
 class AjusteForm(EstiloMixin, forms.Form):
-    """Ajuste manual del Gerente (RF-53): sentido, cantidad, motivo y justificación."""
+    """Ajuste manual del Gerente (RF-53): sentido, cantidad, motivo y justificación.
+
+    En bodega el lote ya dice su producto: con `unidad` la cantidad se pide en esa unidad
+    (kilos con decimales o paquetes enteros).
+    """
 
     sentido = forms.ChoiceField(
         label="Sentido",
@@ -63,21 +68,44 @@ class AjusteForm(EstiloMixin, forms.Form):
         ],
     )
     cantidad = forms.DecimalField(
-        label="Cantidad (kg)", max_digits=10, decimal_places=2, min_value=Decimal("0.01")
+        label="Cantidad",
+        max_digits=10,
+        decimal_places=2,
+        min_value=Decimal("0.01"),
+        widget=forms.NumberInput(attrs={"step": "0.01", "inputmode": "decimal"}),
     )
     motivo = forms.ChoiceField(label="Motivo", choices=MotivoAjuste.choices)
     observacion = forms.CharField(
         label="Justificación", max_length=500, widget=forms.Textarea(attrs={"rows": 3})
     )
 
+    def __init__(self, *args, unidad=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if unidad is not None:
+            self.fields["cantidad"] = campo_cantidad(unidad)
+            self.fields["cantidad"].widget.attrs["class"] = "form-control"
+            self.order_fields(["sentido", "cantidad", "motivo", "observacion"])
+
 
 class AjustePdvForm(AjusteForm):
-    """En el PDV se elige el producto: un sobrante puede ser de uno que no estaba."""
+    """En el PDV se elige el producto: un sobrante puede ser de uno que no estaba. La
+    cantidad va en la unidad del producto elegido."""
 
     producto = forms.ModelChoiceField(
-        label="Producto", queryset=Producto.objects.filter(activo=True).order_by("nombre")
+        label="Producto",
+        queryset=Producto.objects.filter(activo=True).order_by("nombre"),
+        widget=SelectorProducto,
     )
     field_order = ["producto", "sentido", "cantidad", "motivo", "observacion"]
+
+    def clean(self):
+        datos = super().clean()
+        producto, cantidad = datos.get("producto"), datos.get("cantidad")
+        if producto is not None and cantidad is not None:
+            error = unidades.problema(cantidad, producto)
+            if error:
+                self.add_error("cantidad", error)
+        return datos
 
 
 class ReversoForm(EstiloMixin, forms.Form):

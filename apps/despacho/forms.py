@@ -10,6 +10,7 @@ from apps.core.forms import EstiloMixin
 from apps.despacho.models import TipoDocumentoDespacho
 from apps.despacho.servicios import TIPOS_DE_EVIDENCIA
 from apps.embultaje.consultas import UBICACIONES_DE_ALISTAMIENTO
+from apps.maestros import unidades
 from apps.maestros.models import TipoUbicacion, Ubicacion
 
 
@@ -35,11 +36,12 @@ class DespachoForm(EstiloMixin, forms.Form):
 
 
 class LineaDespachoForm(EstiloMixin, forms.Form):
-    """Lo realmente cargado de un lote alistado; parte de lo planeado y se puede ajustar."""
+    """Lo realmente cargado de un lote alistado, en la unidad del producto; parte de lo
+    planeado y se puede ajustar. El servicio exige paquetes enteros."""
 
     alistamiento = forms.IntegerField(widget=forms.HiddenInput)
     cantidad = forms.DecimalField(
-        label="Peso cargado (kg)", max_digits=10, decimal_places=2, min_value=Decimal("0.01")
+        label="Cantidad cargada", max_digits=10, decimal_places=2, min_value=Decimal("0.01")
     )
     cantidad_bultos_cajas = forms.IntegerField(
         label="Bultos o cajas", required=False, min_value=0, max_value=32767
@@ -103,7 +105,7 @@ class LineaTrasladoForm(EstiloMixin, forms.Form):
 
     candidato = forms.ChoiceField(label="Lote", required=False)
     cantidad = forms.DecimalField(
-        label="Cantidad (kg)",
+        label="Cantidad",
         required=False,
         max_digits=10,
         decimal_places=2,
@@ -116,7 +118,8 @@ class LineaTrasladoForm(EstiloMixin, forms.Form):
         self.fields["candidato"].choices = [("", "—")] + [
             (
                 str(c.lote.pk),
-                f"{c.lote.codigo} · {c.lote.producto.nombre} · {c.disponible} kg"
+                f"{c.lote.codigo} · {c.lote.producto.nombre} · "
+                f"{unidades.formatear(c.disponible, c.lote.producto)}"
                 f" · vence {c.lote.fecha_vencimiento:%d/%m/%Y}",
             )
             for c in candidatos
@@ -132,6 +135,10 @@ class LineaTrasladoForm(EstiloMixin, forms.Form):
         if cantidad is not None and not elegido:
             self.add_error("candidato", "Elija el lote.")
         datos["lote"] = self.candidatos[elegido].lote if elegido else None
+        if datos["lote"] is not None and cantidad is not None:
+            error = unidades.problema(cantidad, datos["lote"].producto)
+            if error:
+                self.add_error("cantidad", error)
         return datos
 
 
@@ -139,7 +146,8 @@ LineaTrasladoFormSet = forms.formset_factory(LineaTrasladoForm, extra=5, max_num
 
 
 class VerificacionForm(EstiloMixin, forms.Form):
-    """Lo que verifica el PDV al recibir: quién entrega y cuánto pesa cada línea (RF-41, RF-42)."""
+    """Lo que verifica el PDV al recibir: quién entrega y cuánto llegó de cada línea, en la
+    unidad del producto: kilos pesados o paquetes contados (RF-41, RF-42)."""
 
     nombre_coincide = forms.BooleanField(
         label="Quien entrega es la persona indicada en el documento", required=False
@@ -155,12 +163,20 @@ class VerificacionForm(EstiloMixin, forms.Form):
         super().__init__(*args, **kwargs)
         self.detalles = list(detalles)
         for detalle in self.detalles:
+            producto = detalle.lote.producto
+            accion = "Paquetes contados" if producto.por_paquete else "Peso verificado"
             self.fields[f"peso_{detalle.pk}"] = forms.DecimalField(
-                label=f"Peso verificado del lote {detalle.lote.codigo} (kg)",
+                label=f"{accion} del lote {detalle.lote.codigo} ({unidades.simbolo(producto)})",
                 required=False,
                 max_digits=10,
-                decimal_places=2,
+                decimal_places=unidades.decimales(producto),
                 min_value=Decimal("0"),
+                error_messages={"max_decimal_places": unidades.problema(Decimal("0.5"), producto)}
+                if producto.por_paquete
+                else {},
+                widget=forms.NumberInput(
+                    attrs={"step": str(unidades.minimo(producto)), "min": "0"}
+                ),
             )
             self.fields[f"peso_{detalle.pk}"].widget.attrs["class"] = "form-control"
 

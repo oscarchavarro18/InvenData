@@ -70,7 +70,7 @@ def test_agregar_una_linea_repetida_muestra_el_error(cliente_web, pedido, produc
 def test_el_detalle_ofrece_fifo_y_marca_el_lote_sugerido(cliente_web, pedido, lotes):
     contenido = cliente_web.get(_detalle(pedido)).content.decode()
     assert "Sugerir por FIFO" in contenido
-    assert "L-VIEJO · Zona de bultos · 40.00 kg (sugerido FIFO)" in contenido
+    assert "L-VIEJO · Zona de bultos · 40,00 kg (sugerido FIFO)" in contenido
 
 
 def test_sugerir_por_fifo_desde_la_pantalla(cliente_web, pedido, lotes):

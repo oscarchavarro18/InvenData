@@ -9,15 +9,17 @@ from django.utils import timezone
 
 from apps.auditoria.servicios import TIPOS_DE_EVIDENCIA
 from apps.core.forms import EstiloMixin
+from apps.maestros import unidades
 from apps.maestros.models import Cliente, Producto
 
 
 class LineaVentaForm(EstiloMixin, forms.Form):
-    """Un producto de la vitrina y cuánto se lleva. Las filas vacías se ignoran."""
+    """Un producto de la vitrina y cuánto se lleva, en su unidad: kilos con decimales o
+    paquetes enteros. Las filas vacías se ignoran."""
 
     producto = forms.ChoiceField(label="Producto", required=False)
     cantidad = forms.DecimalField(
-        label="Cantidad (kg)",
+        label="Cantidad",
         required=False,
         max_digits=10,
         decimal_places=2,
@@ -28,7 +30,10 @@ class LineaVentaForm(EstiloMixin, forms.Form):
         super().__init__(*args, **kwargs)
         self.productos = {str(e.producto_id): e.producto for e in disponibles}
         self.fields["producto"].choices = [("", "—")] + [
-            (str(e.producto_id), f"{e.producto.nombre} · {e.cantidad} kg disponibles")
+            (
+                str(e.producto_id),
+                f"{e.producto.nombre} · {unidades.formatear(e.cantidad, e.producto)} disponibles",
+            )
             for e in disponibles
         ]
         for campo in self.fields.values():
@@ -42,6 +47,10 @@ class LineaVentaForm(EstiloMixin, forms.Form):
         if cantidad is not None and not elegido:
             self.add_error("producto", "Elija el producto.")
         datos["producto"] = self.productos.get(elegido) if elegido else None
+        if datos["producto"] is not None and cantidad is not None:
+            error = unidades.problema(cantidad, datos["producto"])
+            if error:
+                self.add_error("cantidad", error)
         return datos
 
 
