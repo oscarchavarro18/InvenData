@@ -37,6 +37,7 @@ from apps.embultaje.models import (
 )
 from apps.inventario.models import EstadoLote, Lote, OrigenLote, TipoMovimiento
 from apps.inventario.servicios import existencia_de, registrar_movimiento
+from apps.maestros import unidades
 from apps.maestros.models import TipoUbicacion
 
 CERO = Decimal("0")
@@ -67,6 +68,15 @@ def _kg(valor, nombre):
         raise EmbultajeInvalido(f"{nombre} admite como máximo dos decimales.")
     if numero >= LIMITE_KG:
         raise EmbultajeInvalido(f"{nombre} es demasiado grande.")
+    return numero
+
+
+def _cantidad(valor, producto, nombre="La cantidad"):
+    """Cantidad en la unidad del producto: como `_kg` y, si va por paquete, entera."""
+    numero = _kg(valor, nombre)
+    error = unidades.problema(numero, producto)
+    if error:
+        raise EmbultajeInvalido(error)
     return numero
 
 
@@ -309,7 +319,7 @@ def agregar_linea(*, pedido, producto, cantidad_solicitada, usuario, ip=None):
     linea = PedidoLinea.objects.create(
         pedido=pedido,
         producto=producto,
-        cantidad_solicitada=_kg(cantidad_solicitada, "La cantidad solicitada"),
+        cantidad_solicitada=_cantidad(cantidad_solicitada, producto, "La cantidad solicitada"),
     )
     _auditar(usuario, linea, AccionAuditoria.CREAR, ip)
     return linea
@@ -354,10 +364,11 @@ def asignar_lote(*, linea, lote, ubicacion, cantidad, usuario, justificacion=Non
         raise EmbultajeInvalido(f"No se alista desde {ubicacion.nombre}.")
     if lote.fecha_vencimiento < timezone.localdate():
         raise EmbultajeInvalido(f"El lote {lote.codigo} está vencido: no se alista.")
-    cantidad = _kg(cantidad, "La cantidad")
+    cantidad = _cantidad(cantidad, linea.producto)
     pendiente = _pendiente(linea)
     if cantidad > pendiente:
-        raise EmbultajeInvalido(f"A la línea solo le faltan {pendiente} kg por cubrir.")
+        falta = unidades.formatear(pendiente, linea.producto)
+        raise EmbultajeInvalido(f"A la línea solo le faltan {falta} por cubrir.")
 
     _bloquear_lotes(linea.producto)
     candidatos = candidatos_fifo(linea.producto)
@@ -366,8 +377,9 @@ def asignar_lote(*, linea, lote, ubicacion, cantidad, usuario, justificacion=Non
     )
     disponible = CERO if elegido is None else elegido.disponible
     if cantidad > disponible:
+        hay = unidades.formatear(disponible, linea.producto)
         raise EmbultajeInvalido(
-            f"Del lote {lote.codigo} en {ubicacion.nombre} solo hay {disponible} kg disponibles."
+            f"Del lote {lote.codigo} en {ubicacion.nombre} solo hay {hay} disponibles."
         )
     sugerido = candidatos[0] is elegido
     justificacion = (justificacion or "").strip() or None

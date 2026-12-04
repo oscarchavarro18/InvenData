@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load unidades %}
 {% block titulo %}Historial del punto de venta · InvenData{% endblock %}
 {% block encabezado %}Historial del punto de venta{% endblock %}
 {% block contenido %}
@@ -27,8 +28,8 @@
   <div class="tarjeta__cuerpo"><div class="alerta alerta-error" role="alert"><span class="alerta__texto">{{ form.non_field_errors|join:" " }}</span></div></div>
   {% endif %}
   <div class="datos">
-    <div><div class="dato__etiqueta">Entró</div><div class="dato__valor">{{ entradas|floatformat:2 }} kg</div></div>
-    <div><div class="dato__etiqueta">Salió</div><div class="dato__valor">{{ salidas|floatformat:2 }} kg</div></div>
+    <div><div class="dato__etiqueta">Entró</div><div class="dato__valor">{{ entradas|totales_por_unidad:"Nada" }}</div></div>
+    <div><div class="dato__etiqueta">Salió</div><div class="dato__valor">{{ salidas|totales_por_unidad:"Nada" }}</div></div>
   </div>
   <div class="tabla-caja">
     <table class="tabla tabla--apilada">
@@ -46,7 +47,7 @@
             {% if user.es_gerente and not movimiento.reversado and not movimiento.movimiento_punto_venta_reversado_id %}<a class="boton boton--claro boton--chico" href="{% url 'conteo:reverso_pdv' movimiento.pk %}">Reversar</a>{% endif %}
           </td>
           <td data-label="Producto">{{ movimiento.producto.nombre }}</td>
-          <td data-label="Cantidad" class="num">{% if not movimiento.entrada %}−{% endif %}{{ movimiento.cantidad|floatformat:2 }} kg</td>
+          <td data-label="Cantidad" class="num">{% if not movimiento.entrada %}−{% endif %}{{ movimiento.cantidad|en_unidad:movimiento.producto }}</td>
           <td data-label="Registró">{{ movimiento.usuario.nombre_completo }}</td>
         </tr>
         {% empty %}

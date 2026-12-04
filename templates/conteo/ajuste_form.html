@@ -1,14 +1,15 @@
 {% extends "base.html" %}
+{% load unidades %}
 {% block titulo %}Ajuste de existencia · InvenData{% endblock %}
 {% block encabezado %}Ajuste manual de existencia{% endblock %}
 {% block contenido %}
 <a class="volver" href="{{ volver }}">← Volver</a>
-<form method="post" novalidate class="tarjeta tarjeta--angosta" data-confirmar="¿Registrar el ajuste? Queda en el historial con su justificación y no se puede editar.">
+<form method="post" novalidate class="tarjeta tarjeta--angosta" data-conteo-unidad data-confirmar="¿Registrar el ajuste? Queda en el historial con su justificación y no se puede editar.">
   {% csrf_token %}
   <div class="tarjeta__cabeza"><h2>{{ titulo }}</h2></div>
   {% if actual is not None %}
   <div class="datos">
-    <div><div class="dato__etiqueta">Existencia actual</div><div class="dato__valor">{{ actual|floatformat:2 }} kg</div></div>
+    <div><div class="dato__etiqueta">Existencia actual</div><div class="dato__valor">{{ actual|en_unidad:producto }}</div></div>
   </div>
   {% endif %}
   <div class="tarjeta__cuerpo">
@@ -17,8 +18,8 @@
     {% endif %}
     <div class="rejilla-form">
       {% for campo in form %}
-      <div class="campo{% if campo.name == 'observacion' or campo.name == 'producto' %} campo--ancho{% endif %}">
-        <label class="etiqueta" for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+      <div class="campo{% if campo.name == 'observacion' or campo.name == 'producto' %} campo--ancho{% endif %}" data-campo="{{ campo.name }}">
+        <label class="etiqueta" for="{{ campo.id_for_label }}"><span data-etiqueta>{{ campo.label }}</span></label>
         {{ campo }}
         {% for error in campo.errors %}<div class="campo__error">{{ error }}</div>{% endfor %}
       </div>

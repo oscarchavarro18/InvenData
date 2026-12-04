@@ -52,12 +52,12 @@
 
   <div class="tabla-caja">
     <table class="tabla tabla--densa tabla--apilada tabla--formulario">
-      <thead><tr><th>Producto</th><th>Cantidad (kg)</th></tr></thead>
+      <thead><tr><th>Producto</th><th>Cantidad (kg o paquetes, según el producto)</th></tr></thead>
       <tbody>
         {% for linea in formset %}
         <tr>
           <td data-label="Producto">{{ linea.producto }}{% for error in linea.producto.errors %}<div class="campo__error">{{ error }}</div>{% endfor %}</td>
-          <td data-label="Cantidad (kg)">{{ linea.cantidad }}{% for error in linea.cantidad.errors %}<div class="campo__error">{{ error }}</div>{% endfor %}</td>
+          <td data-label="Cantidad">{{ linea.cantidad }}{% for error in linea.cantidad.errors %}<div class="campo__error">{{ error }}</div>{% endfor %}</td>
         </tr>
         {% endfor %}
       </tbody>

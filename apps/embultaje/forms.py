@@ -6,7 +6,8 @@ from decimal import Decimal
 from django import forms
 from django.utils import timezone
 
-from apps.core.forms import EstiloMixin
+from apps.core.forms import EstiloMixin, SelectorProducto, campo_cantidad
+from apps.maestros import unidades
 from apps.maestros.models import Cliente, Producto, TipoUbicacion, Ubicacion
 
 MINIMO_KG = Decimal("0.01")
@@ -73,32 +74,51 @@ class PedidoForm(EstiloMixin, forms.Form):
 
 
 class LineaPedidoForm(EstiloMixin, forms.Form):
-    producto = forms.ModelChoiceField(queryset=Producto.objects.filter(activo=True))
-    cantidad_solicitada = forms.DecimalField(
-        label="Cantidad (kg)", max_digits=10, decimal_places=2, min_value=MINIMO_KG
+    """Un producto del pedido, en su unidad: kilos con decimales o paquetes enteros."""
+
+    producto = forms.ModelChoiceField(
+        queryset=Producto.objects.filter(activo=True), widget=SelectorProducto
     )
+    cantidad_solicitada = forms.DecimalField(
+        label="Cantidad",
+        max_digits=10,
+        decimal_places=2,
+        min_value=MINIMO_KG,
+        widget=forms.NumberInput(attrs={"step": "0.01", "inputmode": "decimal"}),
+    )
+
+    def clean(self):
+        datos = super().clean()
+        producto, cantidad = datos.get("producto"), datos.get("cantidad_solicitada")
+        if producto is not None and cantidad is not None:
+            error = unidades.problema(cantidad, producto)
+            if error:
+                self.add_error("cantidad_solicitada", error)
+        return datos
 
 
 class AsignacionForm(EstiloMixin, forms.Form):
     """Elegir a mano un lote para una línea; el primero de la lista es el sugerido por FIFO."""
 
     candidato = forms.ChoiceField(label="Lote y ubicación")
-    cantidad = forms.DecimalField(
-        label="Cantidad (kg)", max_digits=10, decimal_places=2, min_value=MINIMO_KG
-    )
+    cantidad = forms.DecimalField()  # se reemplaza según la unidad del producto
     justificacion = forms.CharField(
         label="Justificación si no usa el sugerido",
         max_length=500,
         required=False,
     )
 
-    def __init__(self, *args, candidatos, **kwargs):
+    def __init__(self, *args, candidatos, producto, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["cantidad"] = campo_cantidad(producto.unidad_medida)
+        self.fields["cantidad"].widget.attrs["class"] = "form-control"
+        self.order_fields(["candidato", "cantidad", "justificacion"])
         self.candidatos = {c.clave: c for c in candidatos}
         self.fields["candidato"].choices = [
             (
                 c.clave,
-                f"{c.lote.codigo} · {c.ubicacion.nombre} · {c.disponible} kg"
+                f"{c.lote.codigo} · {c.ubicacion.nombre} · "
+                f"{unidades.formatear(c.disponible, producto)}"
                 + (" (sugerido FIFO)" if i == 0 else ""),
             )
             for i, c in enumerate(candidatos)

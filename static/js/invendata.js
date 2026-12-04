@@ -376,9 +376,11 @@
   // El servidor valida siempre: esto solo evita errores a quien cuenta.
 
   document.querySelectorAll("form[data-conteo-unidad]").forEach(function (form) {
+    // data-conteo-unidad puede nombrar el campo de cantidad; por defecto, «cantidad».
+    var nombre = form.getAttribute("data-conteo-unidad") || "cantidad";
     var producto = form.elements.namedItem("producto");
-    var cantidad = form.elements.namedItem("cantidad");
-    var caja = form.querySelector('[data-campo="cantidad"]');
+    var cantidad = form.elements.namedItem(nombre);
+    var caja = form.querySelector('[data-campo="' + nombre + '"]');
     if (!producto || !cantidad || !caja) { return; }
     var etiqueta = caja.querySelector("[data-etiqueta]");
     var ayuda = caja.querySelector("[data-ayuda]");

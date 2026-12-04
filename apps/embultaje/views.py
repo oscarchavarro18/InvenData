@@ -215,6 +215,7 @@ def _filas_del_pedido(pedido, con_formularios):
                 fila["asignacion"] = AsignacionForm(
                     prefix=f"l{linea.pk}",
                     candidatos=candidatos,
+                    producto=linea.producto,
                     initial={"cantidad": min(fila["pendiente"], candidatos[0].disponible)},
                 )
         filas.append(fila)
@@ -311,7 +312,10 @@ def linea_sugerir(request, pk):
 def linea_asignar(request, pk):
     linea = get_object_or_404(PedidoLinea.objects.select_related("producto"), pk=pk)
     form = AsignacionForm(
-        request.POST, prefix=f"l{linea.pk}", candidatos=candidatos_fifo(linea.producto)
+        request.POST,
+        prefix=f"l{linea.pk}",
+        candidatos=candidatos_fifo(linea.producto),
+        producto=linea.producto,
     )
     if form.is_valid():
         candidato = form.cleaned_data["candidato"]

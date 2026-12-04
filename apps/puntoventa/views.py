@@ -9,12 +9,13 @@ Jefe de bodega no opera los puntos de venta. Las escrituras pasan por
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.db.models import Count, Sum
+from django.db.models import Count, Q, Sum
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 
 from apps.auditoria.servicios import ip_de
 from apps.core.paginacion import paginar
+from apps.maestros import unidades
 from apps.puntoventa.consultas import (
     historial_pdv,
     punto_elegido,
@@ -98,10 +99,19 @@ def venta_lista(request):
             canal["modelo"]
             .objects.filter(ubicacion=punto)
             .select_related("usuario", *(["cliente"] if tipo == "restaurante" else []))
-            .annotate(n_productos=Count("lineas"), kg=Sum("lineas__cantidad"))
+            .annotate(
+                n_productos=Count("lineas"),
+                kg=Sum("lineas__cantidad", filter=Q(lineas__producto__unidad_medida="KG")),
+                paquetes=Sum(
+                    "lineas__cantidad", filter=Q(lineas__producto__unidad_medida="PAQUETE")
+                ),
+            )
             .order_by("-fecha", "-id")  # con agrupación Django ignora el orden del modelo
         )
     pagina, consulta = paginar(request, ventas)
+    pagina.object_list = list(pagina.object_list)
+    for venta in pagina.object_list:  # el total de cada venta, sin mezclar kilos con paquetes
+        venta.totales = unidades.totales([("KG", venta.kg), ("PAQUETE", venta.paquetes)])
     contexto = {
         "punto": punto,
         "puntos": puntos_visibles(request.user),
@@ -185,7 +195,9 @@ def venta_detalle(request, tipo, pk):
         "tipo": tipo,
         "canal": canal,
         "lineas": lineas,
-        "total": sum((linea.cantidad for linea in lineas), 0),
+        "totales": unidades.totales(
+            (linea.producto.unidad_medida, linea.cantidad) for linea in lineas
+        ),
     }
     return render(request, "puntoventa/venta_detalle.html", contexto)
 
@@ -197,7 +209,7 @@ def historial(request):
     form = HistorialForm(request.GET)
     desde, hasta, producto = form.rango()
     movimientos = historial_pdv(punto, desde, hasta, producto) if punto else []
-    entradas, salidas = totales_del_rango(punto, desde, hasta, producto) if punto else (0, 0)
+    entradas, salidas = totales_del_rango(punto, desde, hasta, producto) if punto else ({}, {})
     pagina, consulta = paginar(request, movimientos)
     contexto = {
         "punto": punto,

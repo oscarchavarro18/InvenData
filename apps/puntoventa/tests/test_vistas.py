@@ -44,7 +44,7 @@ def otro_punto(db):
 def test_vender_a_consumidor_final_desde_la_pantalla(client, admin_pdv, punto_venta, con_stock):
     client.force_login(admin_pdv)
     formulario = client.get(_nueva("consumidor")).content.decode()
-    assert "Pechuga · 30.00 kg disponibles" in formulario
+    assert "Pechuga · 30,00 kg disponibles" in formulario
 
     respuesta = client.post(
         _nueva("consumidor"),
