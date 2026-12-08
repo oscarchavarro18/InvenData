@@ -258,3 +258,27 @@ def test_los_formularios_de_pesada_no_consultan_la_base_por_cada_lote(
             linea=linea, estado_producto="FRESCO", fecha_vencimiento=date(2026, 12, dia)
         )
     assert consultas() == con_uno
+
+
+# --- Catálogos al día ------------------------------------------------------------
+
+
+def test_un_embalaje_o_destino_creado_despues_aparece_enseguida(cliente, linea, canastilla, tunel):
+    """Lo que el Gerente crea en los maestros se ve en la siguiente visita, sin reiniciar el
+    servidor: la lista no puede quedarse con lo que había la primera vez que se abrió."""
+    from apps.maestros.models import TipoEmbalaje, Ubicacion
+
+    crear_lote_recepcion(linea=linea, estado_producto="FRESCO", fecha_vencimiento=date(2026, 12, 5))
+    antes = cliente.get(_detalle(linea))
+    assert list(antes.context["embalajes"]) == [canastilla]
+
+    caja = TipoEmbalaje.objects.create(nombre="Caja fishco", peso_tara=Decimal("0.75"))
+    sostenimiento = Ubicacion.objects.create(
+        codigo="SOST-09", nombre="Cuarto frío nuevo", tipo="SOSTENIMIENTO"
+    )
+    despues = cliente.get(_detalle(linea))
+    assert caja in despues.context["embalajes"]
+    assert sostenimiento in despues.context["destinos"]
+    contenido = despues.content.decode()
+    assert "Caja fishco" in contenido and "Cuarto frío nuevo" in contenido
+    assert despues.context["taras"][str(caja.pk)] == "0.75"
