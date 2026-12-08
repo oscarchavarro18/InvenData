@@ -164,9 +164,12 @@ def documento_detalle(request, pk):
         "linea_form": LineaForm() if puede_operar else None,
     }
     if puede_operar:
+        # `.all()` consulta de nuevo en cada visita: el queryset de la clase se comparte entre
+        # peticiones y, si se iterara directo, guardaría su resultado y un embalaje o una
+        # ubicación creados después no aparecerían hasta reiniciar el servidor.
         contexto.update(
-            embalajes=TandaForm.base_fields["tipo_embalaje"].queryset,
-            destinos=TandaForm.base_fields["ubicacion_destino"].queryset,
+            embalajes=TandaForm.base_fields["tipo_embalaje"].queryset.all(),
+            destinos=TandaForm.base_fields["ubicacion_destino"].queryset.all(),
         )
         contexto["taras"] = {str(e.pk): str(e.peso_tara) for e in contexto["embalajes"]}
     if puede_operar:
