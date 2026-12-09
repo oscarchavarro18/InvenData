@@ -33,6 +33,7 @@ from apps.recepcion.servicios import (
     crear_lote_recepcion,
     eliminar_linea,
     eliminar_lote_sin_pesadas,
+    quitar_tanda,
     registrar_conteo_paquetes,
     registrar_pesada,
 )
@@ -267,6 +268,31 @@ def lote_eliminar(request, pk):
     else:
         messages.success(request, "Lote eliminado.")
     return _volver(linea.documento_proveedor_id, f"linea-{linea.pk}")
+
+
+@operador_de_recepcion
+@require_POST
+def tanda_quitar(request, pk):
+    """Quita una pesada o un conteo registrado por error, con su rastro en auditoría."""
+    tanda = get_object_or_404(
+        Recepcion.objects.select_related("lote__producto", "lote__documento_proveedor_linea"),
+        pk=pk,
+    )
+    lote = tanda.lote
+    documento_id = lote.documento_proveedor_linea.documento_proveedor_id
+    que = "Conteo quitado" if lote.producto.por_paquete else "Pesada quitada"
+    anterior, tanda_id = instantanea(tanda), tanda.pk
+    try:
+        with transaction.atomic():
+            quitar_tanda(tanda=tanda)
+            _registrar(
+                request, tanda, AccionAuditoria.ANULAR, anterior=anterior, registro_id=tanda_id
+            )
+    except RecepcionInvalida as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(request, f"{que} del lote {lote.codigo}.")
+    return _volver(documento_id, f"lote-{lote.pk}")
 
 
 @operador_de_recepcion

@@ -15,4 +15,5 @@ urlpatterns = [
     path("lotes/<int:pk>/eliminar/", views.lote_eliminar, name="lote_eliminar"),
     path("lotes/<int:pk>/pesadas/nueva/", views.pesada_registrar, name="pesada_registrar"),
     path("lotes/<int:pk>/conteos/nuevo/", views.conteo_registrar, name="conteo_registrar"),
+    path("tandas/<int:pk>/quitar/", views.tanda_quitar, name="tanda_quitar"),
 ]

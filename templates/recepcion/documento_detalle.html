@@ -69,13 +69,14 @@
     <div class="tabla-caja">
       <table class="tabla tabla--compacta tabla--apilada">
         {% if producto.por_paquete %}
-        <thead><tr><th class="num">Paquetes</th><th class="num">Temp.</th><th>Destino</th></tr></thead>
+        <thead><tr><th class="num">Paquetes</th><th class="num">Temp.</th><th>Destino</th>{% if puede_operar %}<th class="tabla__acciones">Acciones</th>{% endif %}</tr></thead>
         <tbody>
           {% for tanda in item.tandas %}
           <tr>
             <td data-label="Paquetes" class="num">{{ tanda.cantidad_paquetes|en_unidad:producto }}</td>
             <td data-label="Temp." class="num">{{ tanda.temperatura }} °C</td>
             <td data-label="Destino">{{ tanda.ubicacion_destino.nombre }}</td>
+            {% if puede_operar %}<td class="tabla__acciones"><form class="en-linea" method="post" action="{% url 'recepcion:tanda_quitar' tanda.pk %}" data-confirmar="¿Quitar el conteo de {{ tanda.cantidad_paquetes|en_unidad:producto }} con destino {{ tanda.ubicacion_destino.nombre }}?">{% csrf_token %}<button class="boton boton--peligro boton--chico" type="submit">Quitar</button></form></td>{% endif %}
           </tr>
           {% endfor %}
         </tbody>
@@ -88,6 +89,7 @@
             <th class="num">Neto (kg)</th>
             <th class="num">Temp.</th>
             <th>Destino</th>
+            {% if puede_operar %}<th class="tabla__acciones">Acciones</th>{% endif %}
           </tr>
         </thead>
         <tbody>
@@ -99,6 +101,7 @@
             <td data-label="Neto (kg)" class="num">{{ tanda.peso_neto }}</td>
             <td data-label="Temp." class="num">{{ tanda.temperatura }} °C</td>
             <td data-label="Destino">{{ tanda.ubicacion_destino.nombre }}</td>
+            {% if puede_operar %}<td class="tabla__acciones"><form class="en-linea" method="post" action="{% url 'recepcion:tanda_quitar' tanda.pk %}" data-confirmar="¿Quitar la pesada de {{ tanda.peso_bruto }} kg brutos ({{ tanda.cantidad_embalajes }} × {{ tanda.tipo_embalaje.nombre }}) con destino {{ tanda.ubicacion_destino.nombre }}?">{% csrf_token %}<button class="boton boton--peligro boton--chico" type="submit">Quitar</button></form></td>{% endif %}
           </tr>
           {% endfor %}
         </tbody>
