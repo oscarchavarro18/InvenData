@@ -304,6 +304,21 @@ def eliminar_lote_sin_pesadas(*, lote):
 
 
 @transaction.atomic
+def quitar_tanda(*, tanda):
+    """Quita una pesada o un conteo registrado por error, mientras el documento siga abierto.
+
+    Mientras el documento está abierto las tandas no han tocado la existencia (el movimiento
+    RECEPCION nace al cerrar), así que quitarla no deja ningún descuadre. Cerrado el
+    documento ya no se puede: lo recibido se corrige con un ajuste del Gerente (RF-53).
+    Devuelve el lote al que pertenecía la tanda.
+    """
+    lote = tanda.lote
+    _documento_abierto(lote.documento_proveedor_linea.documento_proveedor_id)
+    tanda.delete()
+    return lote
+
+
+@transaction.atomic
 def cerrar_documento(*, documento, usuario):
     """Cierra el documento del proveedor y afecta las existencias (RF-15, RF-17).
 
