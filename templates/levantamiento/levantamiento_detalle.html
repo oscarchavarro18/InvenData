@@ -32,24 +32,26 @@
   <div class="tabla-caja">
     <table class="tabla tabla--apilada">
       {% if en_pdv %}
-      <thead><tr><th>Producto</th><th class="num">Cantidad</th>{% if editable %}<th>Acción</th>{% endif %}</tr></thead>
+      <thead><tr><th>Código</th><th>Producto</th><th class="num">Cantidad</th>{% if editable %}<th>Acción</th>{% endif %}</tr></thead>
       <tbody>
         {% for detalle in productos %}
         <tr>
-          <td class="tabla__principal">{{ detalle.producto.nombre }}</td>
+          <td class="tabla__principal texto-codigo">{{ detalle.producto.codigo }}</td>
+          <td data-label="Producto">{{ detalle.producto.nombre }}</td>
           <td data-label="Cantidad" class="num">{{ detalle.cantidad|en_unidad:detalle.producto }}</td>
           {% if editable %}<td><form method="post" action="{% url 'levantamiento:linea_quitar' 'producto' detalle.pk %}">{% csrf_token %}<button class="boton boton--claro boton--chico" type="submit">Quitar</button></form></td>{% endif %}
         </tr>
         {% empty %}
-        <tr><td colspan="3" class="tabla__vacia">Todavía no hay productos contados.</td></tr>
+        <tr><td colspan="4" class="tabla__vacia">Todavía no hay productos contados.</td></tr>
         {% endfor %}
       </tbody>
       {% else %}
-      <thead><tr><th>Producto</th><th>Estado</th><th>Vence</th><th class="num">Cantidad</th><th>Embultado</th><th>Lote</th>{% if editable %}<th>Acción</th>{% endif %}</tr></thead>
+      <thead><tr><th>Código</th><th>Producto</th><th>Estado</th><th>Vence</th><th class="num">Cantidad</th><th>Embultado</th><th>Lote</th>{% if editable %}<th>Acción</th>{% endif %}</tr></thead>
       <tbody>
         {% for detalle in lotes %}
         <tr>
-          <td class="tabla__principal">{{ detalle.producto.nombre }}</td>
+          <td class="tabla__principal texto-codigo">{{ detalle.producto.codigo }}</td>
+          <td data-label="Producto">{{ detalle.producto.nombre }}</td>
           <td data-label="Estado">{{ detalle.get_estado_producto_display }}</td>
           <td data-label="Vence">{{ detalle.fecha_vencimiento|date:"d/m/Y" }}</td>
           <td data-label="Cantidad" class="num">{{ detalle.cantidad|en_unidad:detalle.producto }}</td>
@@ -58,7 +60,7 @@
           {% if editable %}<td><form method="post" action="{% url 'levantamiento:linea_quitar' 'lote' detalle.pk %}">{% csrf_token %}<button class="boton boton--claro boton--chico" type="submit">Quitar</button></form></td>{% endif %}
         </tr>
         {% empty %}
-        <tr><td colspan="7" class="tabla__vacia">Todavía no hay lotes contados.</td></tr>
+        <tr><td colspan="8" class="tabla__vacia">Todavía no hay lotes contados.</td></tr>
         {% endfor %}
       </tbody>
       {% endif %}

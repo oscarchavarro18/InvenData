@@ -26,7 +26,7 @@ class CampoProducto(forms.ModelChoiceField):
     widget = SelectorProducto
 
     def label_from_instance(self, producto):
-        return f"{producto.nombre} ({unidades.simbolo(producto)})"
+        return f"{producto.codigo} · {producto.nombre} ({unidades.simbolo(producto)})"
 
 
 class ConteoForm(EstiloMixin, forms.Form):

@@ -152,6 +152,33 @@ def test_la_lista_de_productos_trae_la_unidad(
     url = reverse("levantamiento:levantamiento_detalle", args=[de_bodega.pk])
     contenido = client.get(url).content.decode()
     assert 'data-unidad="PAQUETE"' in contenido
-    assert "Crema marinera (paquetes)" in contenido
-    assert "Pechuga (kg)" in contenido
+    assert "SAL-001 · Crema marinera (paquetes)" in contenido
+    assert "POL-001 · Pechuga (kg)" in contenido
     assert "data-conteo-unidad" in contenido
+
+
+def test_cada_linea_contada_muestra_el_codigo_del_producto(
+    client, jefe_bodega, de_bodega, producto_paquete, producto
+):
+    """Con nombres parecidos, el código dice exactamente qué producto tiene existencia."""
+    client.force_login(jefe_bodega)
+    url = reverse("levantamiento:linea_agregar", args=[de_bodega.pk])
+    client.post(url, fila(producto_paquete))
+    client.post(url, fila(producto, cantidad="12.5"))
+    detalle = reverse("levantamiento:levantamiento_detalle", args=[de_bodega.pk])
+    contenido = client.get(detalle).content.decode()
+    assert "<th>Código</th>" in contenido
+    assert '<td class="tabla__principal texto-codigo">SAL-001</td>' in contenido
+    assert '<td class="tabla__principal texto-codigo">POL-001</td>' in contenido
+
+
+def test_en_el_punto_de_venta_tambien_se_ve_el_codigo(
+    client, admin_pdv, del_punto, producto_paquete
+):
+    client.force_login(admin_pdv)
+    url = reverse("levantamiento:linea_agregar", args=[del_punto.pk])
+    client.post(url, {"producto": producto_paquete.pk, "cantidad": "24"})
+    detalle = reverse("levantamiento:levantamiento_detalle", args=[del_punto.pk])
+    contenido = client.get(detalle).content.decode()
+    assert '<td class="tabla__principal texto-codigo">SAL-001</td>' in contenido
+    assert "24 paquetes" in contenido
