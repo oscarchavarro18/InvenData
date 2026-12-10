@@ -266,9 +266,9 @@ def registrar_embultaje(
         )
     cantidad, peso, total = _total(usa_calculo_bultos, cantidad_bultos, peso_por_bulto, total_kilos)
 
-    resultante = None
+    resultante = entrada = None
     if producto_resultante is None:
-        registrar_movimiento(
+        salida = registrar_movimiento(
             lote=lote,
             tipo=TipoMovimiento.EMBULTAJE,
             cantidad=total,
@@ -284,7 +284,7 @@ def registrar_embultaje(
             lote, producto_resultante, estado, vencimiento, usuario, timezone.now()
         )
         nota = f"Embultado como {producto_resultante.codigo} en el lote {resultante.codigo}."
-        registrar_movimiento(
+        salida = registrar_movimiento(
             lote=lote,
             tipo=TipoMovimiento.CONSUMO_EMBULTAJE,
             cantidad=total,
@@ -292,7 +292,7 @@ def registrar_embultaje(
             ubicacion_origen=ubicacion_origen,
             observacion=nota,
         )
-        registrar_movimiento(
+        entrada = registrar_movimiento(
             lote=resultante,
             tipo=TipoMovimiento.PRODUCCION_EMBULTAJE,
             cantidad=total,
@@ -322,6 +322,8 @@ def registrar_embultaje(
         peso_por_bulto=peso,
         total_kilos=total,
         usuario=usuario,
+        movimiento=salida,
+        movimiento_produccion=entrada,
     )
     for _ in range(cantidad or 0):
         # El consecutivo sale del id, que la base entrega sin repetir.

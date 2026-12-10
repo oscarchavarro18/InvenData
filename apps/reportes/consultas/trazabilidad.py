@@ -138,7 +138,8 @@ def _embultajes(lote):
     """Tandas embultadas del lote y, si nació de un embultaje, las que lo formaron."""
     filas = []
     registros = (
-        EmbultajeRegistro.objects.filter(Q(lote=lote) | Q(lote_resultante=lote))
+        EmbultajeRegistro.objects.con_estado()
+        .filter(Q(lote=lote) | Q(lote_resultante=lote))
         .select_related(
             "lote__producto",
             "lote_resultante__producto",
@@ -157,6 +158,8 @@ def _embultajes(lote):
                 f"{r.lote.codigo} {r.lote.producto.codigo} > "
                 f"{r.lote_resultante.codigo} {r.lote_resultante.producto.codigo}"
             )
+        if r.reversado:
+            resultado += " (reversado: no cuenta)"
         filas.append(
             {
                 "fecha": r.fecha_hora,
