@@ -105,7 +105,7 @@
     <p class="campo__ayuda">Registre cada producto obtenido con su peso. Las filas que deje sin tocar se ignoran. Al confirmar se descuenta el lote de origen y se crea un lote nuevo por cada derivado.</p>
   </div>
   <div class="tabla-caja">
-    <table class="tabla tabla--densa tabla--apilada tabla--formulario">
+    <table class="tabla tabla--densa tabla--apilada tabla--formulario" data-filas="{{ formset.prefix }}">
       <thead>
         <tr><th>Producto</th><th>Cantidad (kg)</th><th>Destino</th><th>Estado</th><th>Vence</th></tr>
       </thead>
@@ -123,6 +123,12 @@
       </tbody>
     </table>
   </div>
+  <template data-molde="{{ formset.prefix }}">
+        <tr>
+          {% for campo in formset.empty_form %}<td data-label="{{ campo.label }}">{{ campo }}</td>{% endfor %}
+        </tr>
+  </template>
+  <div class="tarjeta__cuerpo">{% include "componentes/agregar_fila.html" with texto="Agregar derivado" %}</div>
   <div class="datos" aria-live="polite">
     <div><div class="dato__etiqueta">Masa de salida</div><div class="dato__valor" data-salida>—</div></div>
     <div><div class="dato__etiqueta">Merma</div><div class="dato__valor" data-merma>—</div></div>

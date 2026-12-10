@@ -1,0 +1,10 @@
+{% comment %}
+Botón para sumar filas a una tabla de formulario (formset). Va dentro del <form>, junto a la
+tabla marcada con data-filas="{{ formset.prefix }}" y a su molde
+<template data-molde="{{ formset.prefix }}">. Sin JavaScript queda oculto y el formulario
+funciona igual con las filas que trae.
+{% endcomment %}
+<div class="agregar-fila" data-agregar-fila="{{ formset.prefix }}" data-max="{{ formset.max_num }}" hidden>
+  <button class="boton boton--claro boton--chico" type="button">+ {{ texto|default:"Agregar producto" }}</button>
+  <span class="campo__ayuda" data-agregar-aviso aria-live="polite"></span>
+</div>

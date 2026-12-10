@@ -51,7 +51,7 @@
   </div>
 
   <div class="tabla-caja">
-    <table class="tabla tabla--densa tabla--apilada tabla--formulario">
+    <table class="tabla tabla--densa tabla--apilada tabla--formulario" data-filas="{{ formset.prefix }}">
       <thead><tr><th>Producto</th><th>Cantidad (kg o paquetes, según el producto)</th></tr></thead>
       <tbody>
         {% for linea in formset %}
@@ -63,8 +63,16 @@
       </tbody>
     </table>
   </div>
+  <template data-molde="{{ formset.prefix }}">{% with linea=formset.empty_form %}
+        <tr>
+          <td data-label="Producto">{{ linea.producto }}</td>
+          <td data-label="Cantidad">{{ linea.cantidad }}</td>
+        </tr>
+  {% endwith %}</template>
   <div class="tarjeta__cuerpo">
-    {% if not disponibles %}
+    {% if disponibles %}
+    {% include "componentes/agregar_fila.html" %}
+    {% else %}
     <p class="vacio">El punto no tiene producto disponible. Llega cuando acepta un traslado de bodega.</p>
     {% endif %}
     <div class="formulario-pie">
