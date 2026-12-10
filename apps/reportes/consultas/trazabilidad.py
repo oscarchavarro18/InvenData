@@ -7,12 +7,13 @@ lote: allí el control es por producto (SN-09), así que el recorrido del lote t
 entrar al punto de venta.
 """
 
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.utils import timezone
 
 from apps.despacho.models import DespachoDetalle
+from apps.embultaje.models import EmbultajeRegistro
 from apps.inventario.consultas import historial_de_lote
-from apps.inventario.models import Lote, Movimiento, TipoMovimiento
+from apps.inventario.models import Lote, Movimiento, OrigenLote, TipoMovimiento
 from apps.reportes.consultas.clasificacion import ENTRADA, MERMA, TRASLADO, clase_bodega
 from apps.reportes.consultas.comun import CERO
 from apps.reportes.reporte import Columna, Reporte, Seccion, formatear
@@ -61,6 +62,14 @@ def _origen(lote):
             _dato("Lote de origen", orden.lote_origen.codigo),
             _dato("Fecha de la orden", timezone.localtime(orden.fecha_hora).strftime("%d/%m/%Y")),
         ]
+    if lote.origen == OrigenLote.EMBULTAJE:
+        padre = lote.lote_origen
+        datos.append(
+            _dato(
+                "Embultado desde el lote",
+                f"{padre.codigo} · {padre.producto.codigo} {padre.producto.nombre}",
+            )
+        )
     levantamiento = lote.levantamiento.select_related("inventario_inicial__ubicacion").first()
     if levantamiento is not None:
         inicial = levantamiento.inventario_inicial
@@ -126,16 +135,33 @@ def _transformaciones(lote):
 
 
 def _embultajes(lote):
+    """Tandas embultadas del lote y, si nació de un embultaje, las que lo formaron."""
     filas = []
-    registros = lote.registros_embultaje.select_related(
-        "ubicacion_origen", "ubicacion_destino", "usuario"
-    ).prefetch_related("bultos")
-    for r in registros.order_by("fecha_hora"):
+    registros = (
+        EmbultajeRegistro.objects.filter(Q(lote=lote) | Q(lote_resultante=lote))
+        .select_related(
+            "lote__producto",
+            "lote_resultante__producto",
+            "ubicacion_origen",
+            "ubicacion_destino",
+            "usuario",
+        )
+        .prefetch_related("bultos")
+    )
+    for r in registros.order_by("fecha_hora", "id"):
         bultos = sorted(b.consecutivo for b in r.bultos.all())
+        if r.lote_resultante is None:
+            resultado = "Mismo producto"
+        else:
+            resultado = (
+                f"{r.lote.codigo} {r.lote.producto.codigo} > "
+                f"{r.lote_resultante.codigo} {r.lote_resultante.producto.codigo}"
+            )
         filas.append(
             {
                 "fecha": r.fecha_hora,
                 "ruta": f"{r.ubicacion_origen.nombre} > {r.ubicacion_destino.nombre}",
+                "resultado": resultado,
                 "bultos": r.cantidad_bultos,
                 "consecutivos": f"{bultos[0]} a {bultos[-1]}" if bultos else "",
                 "kg": r.total_kilos,
@@ -219,6 +245,8 @@ _CONCEPTOS = {
     TipoMovimiento.DESPACHO_MAYORISTA: "Despachado a mayoristas",
     TipoMovimiento.TRASLADO_PDV: "Trasladado a puntos de venta",
     TipoMovimiento.MERMA_EMBULTAJE: "Merma de embultaje",
+    TipoMovimiento.PRODUCCION_EMBULTAJE: "Ingresó por embultaje como otro producto",
+    TipoMovimiento.CONSUMO_EMBULTAJE: "Embultado como otro producto",
 }
 
 
@@ -252,7 +280,9 @@ def trazabilidad(lote):
     """El recorrido completo de un lote, listo para pantalla, CSV y PDF (RF-54)."""
     # Se relee: el estado, el cierre y la merma de embultaje pueden haber cambiado.
     lote = Lote.objects.select_related(
-        "producto", "documento_proveedor_linea__documento_proveedor__proveedor"
+        "producto",
+        "documento_proveedor_linea__documento_proveedor__proveedor",
+        "lote_origen__producto",
     ).get(pk=lote.pk)
     balance, queda, calculado = balance_del_lote(lote)
     ingresado = sum((f["kg"] for f in balance if f["kg"] > 0), CERO)
@@ -332,6 +362,7 @@ def trazabilidad(lote):
             [
                 Columna("fecha", "Fecha y hora", "fechahora"),
                 Columna("ruta", "De > a"),
+                Columna("resultado", "Producto resultante"),
                 Columna("bultos", "Bultos", "entero"),
                 Columna("consecutivos", "Consecutivos"),
                 Columna("kg", "Kg", "kg"),

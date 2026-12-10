@@ -3,7 +3,10 @@
 Embultaje: el documento es del día, porque un lote puede embultarse en varias jornadas
 (SN-22). Cada registro es una tanda embultada de un lote: solo se pesa lo que queda
 embultado (SN-23), y ese total sale del origen y entra al destino con un movimiento
-EMBULTAJE. Al cerrar el lote, el residuo que quedó en origen es la merma de embultaje.
+EMBULTAJE. Si al embultar el producto cambia (recorte fresco que queda congelado), lo
+embultado sale del lote de origen con CONSUMO_EMBULTAJE y entra a un lote del producto
+resultante con PRODUCCION_EMBULTAJE. Al cerrar el lote, el residuo que quedó en origen es
+la merma de embultaje.
 
 Pedidos y alistamiento: el pedido de un cliente mayorista tiene una línea por producto, y
 cada línea se cubre con uno o varios lotes (RF-34). El alistamiento es un plan de picking:
@@ -45,6 +48,14 @@ class EmbultajeRegistro(ModeloCreacion):
         DocumentoEmbultaje, on_delete=models.PROTECT, related_name="registros"
     )
     lote = models.ForeignKey(Lote, on_delete=models.PROTECT, related_name="registros_embultaje")
+    # Solo cuando el embultaje cambia el producto: el lote nuevo que recibe lo embultado.
+    lote_resultante = models.ForeignKey(
+        Lote,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="registros_embultaje_resultante",
+    )
     ubicacion_origen = models.ForeignKey(
         Ubicacion, on_delete=models.PROTECT, related_name="embultajes_salida"
     )
@@ -69,9 +80,15 @@ class EmbultajeRegistro(ModeloCreacion):
             models.CheckConstraint(
                 condition=Q(total_kilos__gt=0), name="embultaje_registro_total_positivo"
             ),
+            # Misma ubicación solo al cambiar de producto: lo embultado queda en otro lote.
             models.CheckConstraint(
-                condition=~Q(ubicacion_origen=F("ubicacion_destino")),
+                condition=~Q(ubicacion_origen=F("ubicacion_destino"))
+                | Q(lote_resultante__isnull=False),
                 name="embultaje_registro_origen_distinto_destino",
+            ),
+            models.CheckConstraint(
+                condition=~Q(lote_resultante=F("lote")),
+                name="embultaje_registro_resultante_distinto",
             ),
             # Por bultos: cantidad y peso por bulto, y el total es su producto (RN-26).
             # Digitado: sin cantidad ni peso por bulto. Los isnull=False explícitos evitan que
@@ -108,7 +125,7 @@ class Bulto(ModeloCreacion):
     )
     consecutivo = models.CharField(max_length=20, unique=True)  # ej. "B-000031"
     peso = models.DecimalField(max_digits=10, decimal_places=2)
-    fecha_vencimiento = models.DateField()  # heredada del lote (RF-30)
+    fecha_vencimiento = models.DateField()  # heredada del lote que queda embultado (RF-30)
     rotulo_impreso = models.BooleanField(default=False)  # la impresión queda fuera de alcance
 
     class Meta:

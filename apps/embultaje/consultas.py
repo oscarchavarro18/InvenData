@@ -20,7 +20,9 @@ class ResumenCierre:
 
     - `residuos`: existencia que quedó en las zonas de donde se embultó; al cerrar se da de
       baja como MERMA_EMBULTAJE y su suma es la merma del lote.
-    - `embultado`: existencia en las zonas adonde llegó lo embultado; se conserva.
+    - `embultado`: existencia en las zonas adonde llegó lo embultado del mismo lote; se
+      conserva. Lo que se embultó como otro producto está en el lote resultante, así que la
+      zona a la que llegó no protege lo que sobró de este lote.
     - `pendiente`: existencia en zonas que nunca fueron origen ni destino de un embultaje.
       Impide cerrar: ese producto no ha pasado por embultaje y no es merma.
     """
@@ -39,7 +41,11 @@ class ResumenCierre:
 def resumen_de_cierre(lote):
     registros = lote.registros_embultaje.all()
     origenes = set(registros.values_list("ubicacion_origen_id", flat=True))
-    destinos = set(registros.values_list("ubicacion_destino_id", flat=True))
+    destinos = set(
+        registros.filter(lote_resultante__isnull=True).values_list(
+            "ubicacion_destino_id", flat=True
+        )
+    )
     resumen = ResumenCierre(
         registros=registros.count(),
         total_embultado=registros.aggregate(total=Sum("total_kilos"))["total"] or CERO,
@@ -72,6 +78,7 @@ TIPOS_DE_ENTRADA = [
     TipoMovimiento.RECEPCION,
     TipoMovimiento.INVENTARIO_INICIAL,
     TipoMovimiento.PRODUCCION_TRANSFORMACION,
+    TipoMovimiento.PRODUCCION_EMBULTAJE,
 ]
 
 

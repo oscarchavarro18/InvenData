@@ -113,7 +113,10 @@ def _validar_origen(lote, ubicacion, cantidad):
             f"El producto {lote.producto.nombre} no está marcado como transformable."
         )
     embultado = lote.estado == EstadoLote.EMBULTADO
-    if embultado or lote.movimientos.filter(tipo=TipoMovimiento.EMBULTAJE).exists():
+    paso_por_embultaje = lote.movimientos.filter(
+        tipo__in=(TipoMovimiento.EMBULTAJE, TipoMovimiento.CONSUMO_EMBULTAJE)
+    ).exists()
+    if embultado or paso_por_embultaje:
         raise TransformacionInvalida(
             f"El lote {lote.codigo} ya pasó por embultaje: no se puede transformar."
         )

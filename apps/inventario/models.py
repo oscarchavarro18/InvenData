@@ -18,6 +18,7 @@ class OrigenLote(models.TextChoices):
     RECEPCION = "RECEPCION", "Recepción"
     TRANSFORMACION = "TRANSFORMACION", "Transformación"
     INVENTARIO_INICIAL = "INVENTARIO_INICIAL", "Inventario inicial"
+    EMBULTAJE = "EMBULTAJE", "Embultaje con cambio de producto"
 
 
 class EstadoProducto(models.TextChoices):
@@ -95,6 +96,11 @@ class Lote(ModeloCreacion):
                         documento_proveedor_linea__isnull=True,
                         lote_origen__isnull=True,
                     )
+                    | Q(
+                        origen=OrigenLote.EMBULTAJE,
+                        documento_proveedor_linea__isnull=True,
+                        lote_origen__isnull=False,
+                    )
                 ),
                 name="lote_origen_coherente",
             ),
@@ -119,6 +125,10 @@ class TipoMovimiento(models.TextChoices):
     TRASLADO_PDV = "TRASLADO_PDV", "Traslado a punto de venta"
     AJUSTE_CONTEO = "AJUSTE_CONTEO", "Ajuste de conteo"
     INVENTARIO_INICIAL = "INVENTARIO_INICIAL", "Inventario inicial"
+    # Embultar cambiando de producto (fresco que queda congelado): sale el lote de origen y
+    # entra el lote del producto resultante, ligado a él por lote_origen.
+    CONSUMO_EMBULTAJE = "CONSUMO_EMBULTAJE", "Consumo por embultaje"
+    PRODUCCION_EMBULTAJE = "PRODUCCION_EMBULTAJE", "Producción por embultaje"
 
 
 class MotivoAjuste(models.TextChoices):
