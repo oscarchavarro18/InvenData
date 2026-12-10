@@ -68,7 +68,12 @@ def mermas_por_etapa(desde, hasta, producto):
     ordenes = OrdenTransformacion.objects.filter(
         estado=EstadoOrden.CONFIRMADA, fecha_hora__gte=inicio, fecha_hora__lt=fin
     )
-    cerrados = Lote.objects.filter(cerrado_en__gte=inicio, cerrado_en__lt=fin)
+    # Solo los lotes cerrados por embultaje, que son los que tienen merma de ese paso. Los
+    # lotes que nacen embultados (los de un cambio de producto o del inventario inicial)
+    # también traen fecha de cierre, pero sus kilos ya están en el lote de donde salieron.
+    cerrados = Lote.objects.filter(
+        cerrado_en__gte=inicio, cerrado_en__lt=fin, merma_vs_origen_kg__isnull=False
+    )
     perdidas = _perdidas().filter(fecha_hora__gte=inicio, fecha_hora__lt=fin)
     if producto is not None:
         lineas = lineas.filter(producto=producto)

@@ -4,6 +4,10 @@
 {% block contenido %}
 <a class="volver" href="{% url 'embultaje:documento_detalle' registro.documento_embultaje_id %}">← Volver al {{ registro.documento_embultaje|lower }}</a>
 
+{% if registro.reversado %}
+<div class="alerta alerta-warning" role="status"><span class="alerta__texto">El Gerente reversó este embultaje: ya no cuenta en el total embultado del lote ni en su merma.</span></div>
+{% endif %}
+
 <section class="tarjeta">
   <div class="tarjeta__cabeza"><h2>Lote <a href="{% url 'inventario:lote_detalle' registro.lote_id %}">{{ registro.lote.codigo }}</a></h2></div>
   <div class="datos">

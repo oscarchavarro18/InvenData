@@ -66,9 +66,11 @@ def documento_lista(request):
 @acceso_bodega
 def documento_detalle(request, pk):
     documento = get_object_or_404(DocumentoEmbultaje.objects.select_related("usuario"), pk=pk)
-    total = documento.registros.aggregate(total=Sum("total_kilos"))["total"]
+    # Lo reversado se sigue mostrando, marcado, pero no suma al total embultado (RF-09).
+    total = documento.registros.vigentes().aggregate(total=Sum("total_kilos"))["total"]
     registros = (
-        documento.registros.select_related(
+        documento.registros.con_estado()
+        .select_related(
             "lote__producto",
             "lote_resultante__producto",
             "ubicacion_origen",
@@ -135,7 +137,7 @@ def registro_crear(request, lote_id, ubicacion_id):
 @acceso_bodega
 def registro_detalle(request, pk):
     registro = get_object_or_404(
-        EmbultajeRegistro.objects.select_related(
+        EmbultajeRegistro.objects.con_estado().select_related(
             "documento_embultaje",
             "lote__producto",
             "lote_resultante__producto",
