@@ -1,8 +1,11 @@
 """Servicio de embultaje, pedidos y alistamiento (RF-30 a RF-34, RN-23 a RN-26).
 
 Registrar un embultaje mueve de una vez lo embultado del origen al destino con un movimiento
-EMBULTAJE: no es un borrador, porque lo que se pesa ya está empacado. El documento del día
-se crea solo con el primer registro de la jornada. Cerrar el lote lo marca EMBULTADO y da de
+EMBULTAJE: no es un borrador, porque lo que se pesa ya está empacado. Si al embultar el
+producto cambia (por ejemplo recorte fresco que queda congelado), lo embultado sale del lote
+con CONSUMO_EMBULTAJE y entra con PRODUCCION_EMBULTAJE a un lote del producto resultante,
+ligado al de origen por lote_origen para no perder la trazabilidad. El documento del día se
+crea solo con el primer registro de la jornada. Cerrar el lote lo marca EMBULTADO y da de
 baja como merma lo que quedó en origen.
 
 El alistamiento de un pedido es un plan de picking: aparta lotes para cada línea sin tocar la
@@ -35,7 +38,7 @@ from apps.embultaje.models import (
     Pedido,
     PedidoLinea,
 )
-from apps.inventario.models import EstadoLote, Lote, OrigenLote, TipoMovimiento
+from apps.inventario.models import EstadoLote, EstadoProducto, Lote, OrigenLote, TipoMovimiento
 from apps.inventario.servicios import existencia_de, registrar_movimiento
 from apps.maestros import unidades
 from apps.maestros.models import TipoUbicacion
@@ -122,15 +125,21 @@ def validar_lote_embultable(lote):
         raise EmbultajeInvalido(f"El lote {lote.codigo} ya se transformó: no se embulta (RN-24).")
 
 
-def _validar_ubicaciones(origen, destino):
+def _validar_ubicaciones(origen, destino, convierte):
     if origen.tipo == TipoUbicacion.PUNTO_VENTA:
         raise EmbultajeInvalido("El embultaje sale de una zona de bodega, no de un PDV.")
     if origen.tipo == TipoUbicacion.ZONA_BULTOS:
         raise EmbultajeInvalido("El producto de la zona de bultos ya está embultado.")
     if destino.tipo == TipoUbicacion.PUNTO_VENTA or not destino.activo:
         raise EmbultajeInvalido("El destino debe ser una zona de bodega activa.")
-    if origen.pk == destino.pk:
-        raise EmbultajeInvalido("El origen y el destino no pueden ser la misma ubicación.")
+    # Sin cambio de producto, lo embultado y lo que falta por embultar son el mismo lote: si
+    # quedaran en la misma ubicación no se podrían distinguir ni calcular la merma. Al
+    # convertir, lo embultado queda en otro lote y sí puede guardarse ahí mismo.
+    if origen.pk == destino.pk and not convierte:
+        raise EmbultajeInvalido(
+            "Sin cambio de producto, el destino debe ser otra zona (por ejemplo la zona de "
+            "bultos). Para guardarlo en la misma ubicación elija el producto en que se convierte."
+        )
 
 
 def _total(usa_calculo_bultos, cantidad_bultos, peso_por_bulto, total_kilos):
@@ -156,6 +165,67 @@ def _total(usa_calculo_bultos, cantidad_bultos, peso_por_bulto, total_kilos):
     return None, None, _kg(total_kilos, "El total embultado")
 
 
+def _validar_resultante(lote, producto, estado_producto, vencimiento):
+    """Revisa el producto en que se convierte lo embultado. Devuelve estado y vencimiento."""
+    if producto.pk == lote.producto_id:
+        raise EmbultajeInvalido(
+            "El producto resultante es el mismo del lote: deje «sin cambio de producto»."
+        )
+    if not producto.activo:
+        raise EmbultajeInvalido(f"El producto {producto.nombre} está inactivo.")
+    if not producto.admite_merma:
+        raise EmbultajeInvalido(
+            f"{producto.nombre} va por paquete: lo embultado solo se convierte en un producto "
+            "por kilo."
+        )
+    estado_producto = estado_producto or EstadoProducto.CONGELADO
+    if estado_producto not in EstadoProducto.values:
+        raise EmbultajeInvalido("El estado del producto resultante debe ser fresco o congelado.")
+    vencimiento = vencimiento or lote.fecha_vencimiento
+    if not isinstance(vencimiento, date):
+        raise EmbultajeInvalido("La fecha de vencimiento del producto resultante no es válida.")
+    if vencimiento < timezone.localdate():
+        raise EmbultajeInvalido("El producto resultante no puede nacer vencido.")
+    return estado_producto, vencimiento
+
+
+def _lote_resultante(lote, producto, estado_producto, vencimiento, usuario, ahora):
+    """El lote que recibe lo embultado como otro producto.
+
+    Las tandas del mismo lote hacia el mismo producto, estado y vencimiento se suman en un
+    solo lote: un lote congelado por cada lote fresco, lo que deja simples el FIFO y la
+    trazabilidad. Nace EMBULTADO, porque todo lo que tiene ya está en bultos.
+    """
+    existente = (
+        Lote.objects.select_for_update()
+        .filter(
+            lote_origen=lote,
+            origen=OrigenLote.EMBULTAJE,
+            producto=producto,
+            estado_producto=estado_producto,
+            fecha_vencimiento=vencimiento,
+        )
+        .first()
+    )
+    if existente is not None:
+        return existente, False
+    nuevo = Lote.objects.create(
+        codigo=f"TMP-{uuid4().hex[:20]}",
+        origen=OrigenLote.EMBULTAJE,
+        lote_origen=lote,
+        producto=producto,
+        estado_producto=estado_producto,
+        fecha_vencimiento=vencimiento,
+        estado=EstadoLote.EMBULTADO,
+        cerrado_en=ahora,
+        cerrado_por=usuario,
+        total_embultado_kg=CERO,
+    )
+    nuevo.codigo = f"L-{nuevo.pk:06d}"  # mismo consecutivo que recepción y transformación
+    nuevo.save(update_fields=["codigo"])
+    return nuevo, True
+
+
 def documento_del_dia(usuario, fecha=None):
     """El documento de embultaje de la fecha; lo crea quien registra el primer embultaje."""
     documento, _ = DocumentoEmbultaje.objects.get_or_create(
@@ -175,34 +245,76 @@ def registrar_embultaje(
     cantidad_bultos=None,
     peso_por_bulto=None,
     total_kilos=None,
+    producto_resultante=None,
+    estado_producto_resultante=None,
+    vencimiento_resultante=None,
     ip=None,
 ):
     """Registra una tanda embultada y mueve su total del origen al destino (RN-23, RN-26).
 
-    Por bultos genera un bulto numerado por cada uno, con el vencimiento del lote (RF-30,
-    RF-31). Devuelve el registro creado.
+    Por bultos genera un bulto numerado por cada uno, con el vencimiento del lote que queda
+    embultado (RF-30, RF-31). Con `producto_resultante`, lo embultado pasa a ser ese producto
+    (por defecto congelado y con el vencimiento del lote de origen). Devuelve el registro.
     """
     _exigir_operador(usuario)
     lote = Lote.objects.select_for_update().get(pk=lote.pk)
     validar_lote_embultable(lote)
-    _validar_ubicaciones(ubicacion_origen, ubicacion_destino)
+    _validar_ubicaciones(ubicacion_origen, ubicacion_destino, producto_resultante is not None)
     if existencia_de(lote, ubicacion_origen) <= CERO:
         raise EmbultajeInvalido(
             f"El lote {lote.codigo} no tiene existencia en {ubicacion_origen.nombre}."
         )
     cantidad, peso, total = _total(usa_calculo_bultos, cantidad_bultos, peso_por_bulto, total_kilos)
 
-    registrar_movimiento(
-        lote=lote,
-        tipo=TipoMovimiento.EMBULTAJE,
-        cantidad=total,
-        usuario=usuario,
-        ubicacion_origen=ubicacion_origen,
-        ubicacion_destino=ubicacion_destino,
-    )
+    resultante = None
+    if producto_resultante is None:
+        registrar_movimiento(
+            lote=lote,
+            tipo=TipoMovimiento.EMBULTAJE,
+            cantidad=total,
+            usuario=usuario,
+            ubicacion_origen=ubicacion_origen,
+            ubicacion_destino=ubicacion_destino,
+        )
+    else:
+        estado, vencimiento = _validar_resultante(
+            lote, producto_resultante, estado_producto_resultante, vencimiento_resultante
+        )
+        resultante, es_nuevo = _lote_resultante(
+            lote, producto_resultante, estado, vencimiento, usuario, timezone.now()
+        )
+        nota = f"Embultado como {producto_resultante.codigo} en el lote {resultante.codigo}."
+        registrar_movimiento(
+            lote=lote,
+            tipo=TipoMovimiento.CONSUMO_EMBULTAJE,
+            cantidad=total,
+            usuario=usuario,
+            ubicacion_origen=ubicacion_origen,
+            observacion=nota,
+        )
+        registrar_movimiento(
+            lote=resultante,
+            tipo=TipoMovimiento.PRODUCCION_EMBULTAJE,
+            cantidad=total,
+            usuario=usuario,
+            ubicacion_destino=ubicacion_destino,
+            observacion=f"Embultado desde el lote {lote.codigo} ({lote.producto.codigo}).",
+        )
+        anterior = None if es_nuevo else instantanea(resultante)
+        resultante.total_embultado_kg = (resultante.total_embultado_kg or CERO) + total
+        resultante.save(update_fields=["total_embultado_kg"])
+        _auditar(
+            usuario,
+            resultante,
+            AccionAuditoria.CREAR if es_nuevo else AccionAuditoria.MODIFICAR,
+            ip,
+            anterior=anterior,
+        )
+
     registro = EmbultajeRegistro.objects.create(
         documento_embultaje=documento_del_dia(usuario),
         lote=lote,
+        lote_resultante=resultante,
         ubicacion_origen=ubicacion_origen,
         ubicacion_destino=ubicacion_destino,
         usa_calculo_bultos=bool(usa_calculo_bultos),
@@ -217,7 +329,7 @@ def registrar_embultaje(
             embultaje_registro=registro,
             consecutivo=f"TMP-{uuid4().hex[:16]}",
             peso=peso,
-            fecha_vencimiento=lote.fecha_vencimiento,
+            fecha_vencimiento=(resultante or lote).fecha_vencimiento,
         )
         bulto.consecutivo = f"B-{bulto.pk:06d}"
         bulto.save(update_fields=["consecutivo"])

@@ -30,6 +30,7 @@ INGRESOS = (
     TipoMovimiento.RECEPCION,
     TipoMovimiento.INVENTARIO_INICIAL,
     TipoMovimiento.PRODUCCION_TRANSFORMACION,
+    TipoMovimiento.PRODUCCION_EMBULTAJE,
 )
 
 

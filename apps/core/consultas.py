@@ -24,11 +24,11 @@ CERO = Decimal("0")
 MAXIMO_PENDIENTES = 12
 
 
-def _movido_hoy(tipo):
-    """Lo movido hoy con ese tipo, sumado por unidad: {unidad: total}."""
+def _movido_hoy(*tipos):
+    """Lo movido hoy con esos tipos, sumado por unidad: {unidad: total}."""
     inicio, fin = _rango(timezone.localdate(), timezone.localdate())
     pares = (
-        Movimiento.objects.filter(tipo=tipo, fecha_hora__gte=inicio, fecha_hora__lt=fin)
+        Movimiento.objects.filter(tipo__in=tipos, fecha_hora__gte=inicio, fecha_hora__lt=fin)
         .values_list("lote__producto__unidad_medida")
         .annotate(t=Sum("cantidad"))
         .order_by()
@@ -88,7 +88,8 @@ def cadena_del_dia():
             "id": "embultaje",
             "paso": "04",
             "nombre": "Embultaje",
-            "totales": _movido_hoy(TipoMovimiento.EMBULTAJE),
+            # Lo embultado hoy, con o sin cambio de producto (contado una sola vez).
+            "totales": _movido_hoy(TipoMovimiento.EMBULTAJE, TipoMovimiento.CONSUMO_EMBULTAJE),
             "nota": _plural(por_cerrar, "lote por cerrar", "lotes por cerrar"),
             "alerta": False,
         },

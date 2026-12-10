@@ -7,15 +7,37 @@ from django import forms
 from django.utils import timezone
 
 from apps.core.forms import EstiloMixin, SelectorProducto, campo_cantidad
+from apps.inventario.models import EstadoProducto
 from apps.maestros import unidades
-from apps.maestros.models import Cliente, Producto, TipoUbicacion, Ubicacion
+from apps.maestros.models import Cliente, Producto, TipoUbicacion, Ubicacion, UnidadMedida
 
 MINIMO_KG = Decimal("0.01")
 
 
 class RegistroForm(EstiloMixin, forms.Form):
-    """Una tanda embultada: por bultos (cantidad × peso) o con el total digitado (RN-26)."""
+    """Una tanda embultada: por bultos (cantidad × peso) o con el total digitado (RN-26).
 
+    Si al embultar el producto cambia (recorte fresco que queda congelado), se elige el
+    producto resultante con su estado y vencimiento; si no, se deja «sin cambio».
+    """
+
+    producto_resultante = forms.ModelChoiceField(
+        label="Se convierte en",
+        queryset=Producto.objects.none(),
+        required=False,
+        empty_label="Sin cambio de producto",
+    )
+    estado_producto_resultante = forms.ChoiceField(
+        label="Estado del producto resultante",
+        choices=EstadoProducto.choices,
+        initial=EstadoProducto.CONGELADO,
+        required=False,
+    )
+    vencimiento_resultante = forms.DateField(
+        label="Vence (producto resultante)",
+        required=False,
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+    )
     ubicacion_destino = forms.ModelChoiceField(label="Destino", queryset=Ubicacion.objects.none())
     usa_calculo_bultos = forms.BooleanField(
         label="Calcular por bultos (genera bultos numerados)", required=False
@@ -38,21 +60,38 @@ class RegistroForm(EstiloMixin, forms.Form):
         min_value=MINIMO_KG,
     )
 
-    def __init__(self, *args, origen, **kwargs):
+    def __init__(self, *args, origen, lote, **kwargs):
         super().__init__(*args, **kwargs)
+        # La misma ubicación de origen se ofrece: sirve cuando el producto cambia, porque lo
+        # embultado queda en otro lote. Sin cambio, el servicio pide otra zona.
         destinos = (
             Ubicacion.objects.filter(activo=True)
             .exclude(tipo=TipoUbicacion.PUNTO_VENTA)
-            .exclude(pk=origen.pk)
             .order_by("codigo")
         )
         destino = self.fields["ubicacion_destino"]
         destino.queryset = destinos
         destino.label_from_instance = lambda ubicacion: ubicacion.nombre
-        destino.initial = destinos.filter(tipo=TipoUbicacion.ZONA_BULTOS).first()
+        destino.initial = (
+            destinos.filter(tipo=TipoUbicacion.ZONA_BULTOS).first()
+            or destinos.exclude(pk=origen.pk).first()
+        )
+        resultante = self.fields["producto_resultante"]
+        resultante.queryset = (
+            Producto.objects.filter(activo=True, unidad_medida=UnidadMedida.KG)
+            .exclude(pk=lote.producto_id)
+            .order_by("codigo")
+        )
+        resultante.label_from_instance = lambda p: f"{p.codigo} · {p.nombre}"
+        self.fields["vencimiento_resultante"].initial = lote.fecha_vencimiento
+        self.fields[
+            "vencimiento_resultante"
+        ].help_text = "Por defecto, el vencimiento del lote. Ajústelo si al congelarse dura más."
 
     def clean(self):
         datos = super().clean()
+        if datos.get("producto_resultante") is None:
+            datos["estado_producto_resultante"] = datos["vencimiento_resultante"] = None
         if datos.get("usa_calculo_bultos"):
             for campo in ("cantidad_bultos", "peso_por_bulto"):
                 if datos.get(campo) is None and campo not in self.errors:

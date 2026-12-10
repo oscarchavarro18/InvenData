@@ -35,6 +35,9 @@ _BODEGA = {
     TipoMovimiento.EMBULTAJE: TRASLADO,  # pasa el producto a la zona de bultos
     TipoMovimiento.TRASLADO_PDV: TRASLADO,
     TipoMovimiento.MERMA_EMBULTAJE: MERMA,
+    # Embultar cambiando de producto: sale un producto y entra otro, como en transformación.
+    TipoMovimiento.CONSUMO_EMBULTAJE: SALIDA,
+    TipoMovimiento.PRODUCCION_EMBULTAJE: ENTRADA,
 }
 
 _PDV = {

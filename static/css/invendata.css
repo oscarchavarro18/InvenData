@@ -1395,6 +1395,13 @@ a.tabla__principal:hover {
   padding: 5px 12px;
   font-size: 14px;
 }
+.agregar-fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
 .boton--bloque {
   width: 100%;
 }
