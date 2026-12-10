@@ -69,7 +69,11 @@ def documento_detalle(request, pk):
     total = documento.registros.aggregate(total=Sum("total_kilos"))["total"]
     registros = (
         documento.registros.select_related(
-            "lote__producto", "ubicacion_origen", "ubicacion_destino", "usuario"
+            "lote__producto",
+            "lote_resultante__producto",
+            "ubicacion_origen",
+            "ubicacion_destino",
+            "usuario",
         )
         .annotate(n_bultos=Count("bultos"))
         .order_by("fecha_hora", "id")  # con agrupación Django ignora el orden del modelo
@@ -95,7 +99,9 @@ def registro_crear(request, lote_id, ubicacion_id):
         )
         return redirect("inventario:existencias")
     form = RegistroForm(
-        request.POST if request.method == "POST" else None, origen=existencia.ubicacion
+        request.POST if request.method == "POST" else None,
+        origen=existencia.ubicacion,
+        lote=existencia.lote,
     )
     if request.method == "POST" and form.is_valid():
         try:
@@ -111,10 +117,16 @@ def registro_crear(request, lote_id, ubicacion_id):
         else:
             bultos = registro.bultos.count()
             detalle = f" en {bultos} bultos" if bultos else ""
+            resultante = registro.lote_resultante
+            como = (
+                f" como {resultante.producto.nombre} (lote {resultante.codigo})"
+                if resultante
+                else ""
+            )
             messages.success(
                 request,
                 f"Se embultaron {registro.total_kilos} kg del lote {existencia.lote.codigo}"
-                f"{detalle}.",
+                f"{como}{detalle}.",
             )
             return redirect("embultaje:documento_detalle", pk=registro.documento_embultaje_id)
     return render(request, "embultaje/registro_form.html", {"form": form, "existencia": existencia})
@@ -124,7 +136,11 @@ def registro_crear(request, lote_id, ubicacion_id):
 def registro_detalle(request, pk):
     registro = get_object_or_404(
         EmbultajeRegistro.objects.select_related(
-            "documento_embultaje", "lote__producto", "ubicacion_origen", "ubicacion_destino"
+            "documento_embultaje",
+            "lote__producto",
+            "lote_resultante__producto",
+            "ubicacion_origen",
+            "ubicacion_destino",
         ),
         pk=pk,
     )

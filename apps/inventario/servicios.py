@@ -31,9 +31,11 @@ SOLO_DESTINO = {
     TipoMovimiento.RECEPCION,
     TipoMovimiento.INVENTARIO_INICIAL,
     TipoMovimiento.PRODUCCION_TRANSFORMACION,
+    TipoMovimiento.PRODUCCION_EMBULTAJE,
 }
 SOLO_ORIGEN = {
     TipoMovimiento.CONSUMO_TRANSFORMACION,
+    TipoMovimiento.CONSUMO_EMBULTAJE,
     TipoMovimiento.DESPACHO_MAYORISTA,
     TipoMovimiento.MERMA_EMBULTAJE,
 }
@@ -204,7 +206,8 @@ def registrar_movimiento(
     error = unidades.problema(cantidad, lote.producto)
     if error:
         raise MovimientoInvalido(error)
-    if tipo == TipoMovimiento.EMBULTAJE and lote.estado == EstadoLote.EMBULTADO:
+    embulta = (TipoMovimiento.EMBULTAJE, TipoMovimiento.CONSUMO_EMBULTAJE)
+    if tipo in embulta and lote.estado == EstadoLote.EMBULTADO:
         raise MovimientoInvalido(f"El lote {lote.codigo} ya está embultado.")
 
     extra = {"motivo_ajuste": motivo_ajuste, "observacion": observacion}

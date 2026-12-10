@@ -25,7 +25,7 @@
         <tr>
           <td><a class="tabla__principal" href="{% url 'embultaje:registro_detalle' registro.pk %}">{{ registro.fecha_hora|date:"H:i" }}</a></td>
           <td data-label="Lote"><a href="{% url 'inventario:lote_detalle' registro.lote_id %}">{{ registro.lote.codigo }}</a></td>
-          <td data-label="Producto">{{ registro.lote.producto.nombre }}</td>
+          <td data-label="Producto">{{ registro.lote.producto.nombre }}{% if registro.lote_resultante %}<div class="tabla__secundario">→ {{ registro.lote_resultante.producto.nombre }} · <a href="{% url 'inventario:lote_detalle' registro.lote_resultante_id %}">{{ registro.lote_resultante.codigo }}</a></div>{% endif %}</td>
           <td data-label="Origen → destino">{{ registro.ubicacion_origen.nombre }} → {{ registro.ubicacion_destino.nombre }}</td>
           <td data-label="Modo">{% if registro.usa_calculo_bultos %}{{ registro.n_bultos }} bultos × {{ registro.peso_por_bulto|floatformat:2 }} kg{% else %}Total digitado{% endif %}</td>
           <td data-label="Total" class="num">{{ registro.total_kilos|floatformat:2 }} kg</td>

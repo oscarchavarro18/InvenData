@@ -24,16 +24,17 @@
         <label class="etiqueta" for="{{ campo.id_for_label }}">{{ campo.label }}</label>
       </div>
       {% else %}
-      <div class="campo{% if campo.name == 'ubicacion_destino' %} campo--ancho{% endif %}"{% if campo.name == "cantidad_bultos" or campo.name == "peso_por_bulto" %} data-por-bultos{% elif campo.name == "total_kilos" %} data-digitado{% endif %}>
+      <div class="campo{% if campo.name == 'ubicacion_destino' or campo.name == 'producto_resultante' %} campo--ancho{% endif %}"{% if campo.name == "cantidad_bultos" or campo.name == "peso_por_bulto" %} data-por-bultos{% elif campo.name == "total_kilos" %} data-digitado{% elif campo.name == "estado_producto_resultante" or campo.name == "vencimiento_resultante" %} data-conversion{% endif %}>
         <label class="etiqueta" for="{{ campo.id_for_label }}">{{ campo.label }}</label>
         {{ campo }}
+        {% if campo.name == "producto_resultante" %}<div class="campo__ayuda">Por ejemplo, recorte fresco que al embultarse queda como recorte congelado. Lo embultado pasa a un lote nuevo de ese producto, ligado a este.</div>{% elif campo.help_text %}<div class="campo__ayuda">{{ campo.help_text }}</div>{% endif %}
         {% for error in campo.errors %}<div class="campo__error">{{ error }}</div>{% endfor %}
       </div>
       {% endif %}
       {% endfor %}
     </div>
-    <p class="campo__ayuda" data-por-bultos>Total: <strong data-total>—</strong>. Se crea un bulto numerado por cada uno, con el vencimiento del lote.</p>
-    <p class="campo__ayuda">Solo se pesa lo que queda embultado. Lo que sobre en origen se da de baja como merma al cerrar el lote.</p>
+    <p class="campo__ayuda" data-por-bultos>Total: <strong data-total>—</strong>. Se crea un bulto numerado por cada uno, con el vencimiento de lo que queda embultado.</p>
+    <p class="campo__ayuda">Solo se pesa lo que queda embultado. Lo que sobre en origen se da de baja como merma al cerrar el lote. Sin cambio de producto, el destino debe ser otra zona; si cambia de producto, puede guardarse en {{ existencia.ubicacion.nombre }}.</p>
     <div class="formulario-pie">
       <a class="boton boton--claro" href="{% url 'inventario:existencias' %}">Cancelar</a>
       <button class="boton" type="submit">Registrar embultaje</button>
@@ -49,7 +50,9 @@
     var cantidad = form.querySelector("[name=cantidad_bultos]");
     var peso = form.querySelector("[name=peso_por_bulto]");
     var total = form.querySelector("[data-total]");
+    var resultante = form.querySelector("[name=producto_resultante]");
     function actualizar() {
+      form.querySelectorAll("[data-conversion]").forEach(function (el) { el.hidden = !resultante.value; });
       form.querySelectorAll("[data-por-bultos]").forEach(function (el) { el.hidden = !casilla.checked; });
       form.querySelectorAll("[data-digitado]").forEach(function (el) { el.hidden = casilla.checked; });
       var c = parseInt(cantidad.value, 10);

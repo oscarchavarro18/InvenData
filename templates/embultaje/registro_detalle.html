@@ -7,7 +7,11 @@
 <section class="tarjeta">
   <div class="tarjeta__cabeza"><h2>Lote <a href="{% url 'inventario:lote_detalle' registro.lote_id %}">{{ registro.lote.codigo }}</a></h2></div>
   <div class="datos">
-    <div><div class="dato__etiqueta">Producto</div><div class="dato__valor">{{ registro.lote.producto.nombre }}</div></div>
+    <div><div class="dato__etiqueta">Producto</div><div class="dato__valor">{{ registro.lote.producto.codigo }} · {{ registro.lote.producto.nombre }}</div></div>
+    {% if registro.lote_resultante %}
+    <div><div class="dato__etiqueta">Se convirtió en</div><div class="dato__valor">{{ registro.lote_resultante.producto.codigo }} · {{ registro.lote_resultante.producto.nombre }} ({{ registro.lote_resultante.get_estado_producto_display|lower }})</div></div>
+    <div><div class="dato__etiqueta">Lote resultante</div><div class="dato__valor"><a href="{% url 'inventario:lote_detalle' registro.lote_resultante_id %}">{{ registro.lote_resultante.codigo }}</a> · vence {{ registro.lote_resultante.fecha_vencimiento|date:"d/m/Y" }}</div></div>
+    {% endif %}
     <div><div class="dato__etiqueta">Sale de</div><div class="dato__valor">{{ registro.ubicacion_origen.nombre }}</div></div>
     <div><div class="dato__etiqueta">Llega a</div><div class="dato__valor">{{ registro.ubicacion_destino.nombre }}</div></div>
     <div><div class="dato__etiqueta">Total embultado</div><div class="dato__valor">{{ registro.total_kilos|floatformat:2 }} kg</div></div>
