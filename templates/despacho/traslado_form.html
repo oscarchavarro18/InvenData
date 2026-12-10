@@ -30,7 +30,7 @@
   <div class="tarjeta__cuerpo"><div class="alerta alerta-error" role="alert"><span class="alerta__texto">{{ formset.non_form_errors|join:" " }}</span></div></div>
   {% endif %}
   <div class="tabla-caja">
-    <table class="tabla tabla--densa tabla--apilada tabla--formulario">
+    <table class="tabla tabla--densa tabla--apilada tabla--formulario" data-filas="{{ formset.prefix }}">
       <thead><tr><th>Lote disponible en {{ origen.nombre }}</th><th>Cantidad (kg o paquetes, según el producto)</th></tr></thead>
       <tbody>
         {% for linea in formset %}
@@ -42,7 +42,14 @@
       </tbody>
     </table>
   </div>
+  <template data-molde="{{ formset.prefix }}">{% with linea=formset.empty_form %}
+        <tr>
+          <td data-label="Lote">{{ linea.candidato }}</td>
+          <td data-label="Cantidad">{{ linea.cantidad }}</td>
+        </tr>
+  {% endwith %}</template>
   <div class="tarjeta__cuerpo">
+    {% include "componentes/agregar_fila.html" %}
     <p class="campo__ayuda">Solo aparece lo disponible: la existencia menos lo apartado en pedidos y en otros traslados sin aceptar. Lo enviado queda apartado hasta que el punto de venta decida.</p>
     <div class="formulario-pie"><button class="boton" type="submit">Enviar traslado</button></div>
   </div>

@@ -410,4 +410,40 @@
     producto.addEventListener("change", actualizar);
     actualizar();
   });
+
+  /* ---------- Tablas de formulario: agregar filas (formsets) ---------- */
+  // Las filas fijas no siempre alcanzan. El botón copia el molde (empty_form de Django),
+  // cambia __prefix__ por el siguiente índice y sube TOTAL_FORMS, sin perder lo escrito.
+  // El tope es el max_num del formset; el servidor valida igual cada fila.
+
+  document.querySelectorAll("[data-agregar-fila]").forEach(function (caja) {
+    var prefijo = caja.getAttribute("data-agregar-fila");
+    var form = caja.closest("form");
+    var total = form && form.elements.namedItem(prefijo + "-TOTAL_FORMS");
+    var molde = form && form.querySelector('template[data-molde="' + prefijo + '"]');
+    var cuerpo = form && form.querySelector('[data-filas="' + prefijo + '"] tbody');
+    if (!total || !molde || !cuerpo) { return; }
+    var maximo = parseInt(caja.getAttribute("data-max"), 10) || 1000;
+    var boton = caja.querySelector("button");
+    var aviso = caja.querySelector("[data-agregar-aviso]");
+
+    function revisar() {
+      var lleno = parseInt(total.value, 10) >= maximo;
+      boton.disabled = lleno;
+      aviso.textContent = lleno ? "Llegó al máximo de " + maximo + " filas." : "";
+    }
+
+    boton.addEventListener("click", function () {
+      var indice = parseInt(total.value, 10);
+      if (indice >= maximo) { return; }
+      cuerpo.insertAdjacentHTML("beforeend", molde.innerHTML.replace(/__prefix__/g, String(indice)));
+      total.value = indice + 1;
+      var primero = cuerpo.lastElementChild && cuerpo.lastElementChild.querySelector("select, input");
+      if (primero) { primero.focus(); }
+      revisar();
+    });
+
+    caja.hidden = false;
+    revisar();
+  });
 })();

@@ -92,6 +92,9 @@ def test_el_borrador_ofrece_registrar_derivados_y_confirmar(cliente, orden):
     assert "Confirmar transformación" in contenido
     assert "5 %" in contenido  # la tolerancia vigente
     assert len(respuesta.context["formset"].forms) == FILAS_DE_DERIVADOS
+    assert 'data-agregar-fila="form"' in contenido  # más derivados que las filas fijas
+    assert 'data-max="20"' in contenido
+    assert '<template data-molde="form">' in contenido
 
 
 def test_consulta_ve_el_borrador_sin_formularios(client, consulta, orden):

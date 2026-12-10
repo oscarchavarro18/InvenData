@@ -22,7 +22,7 @@
     </div>
   </div>
   <div class="tabla-caja">
-    <table class="tabla tabla--densa tabla--apilada tabla--formulario">
+    <table class="tabla tabla--densa tabla--apilada tabla--formulario" data-filas="{{ formset.prefix }}">
       <thead><tr><th>Producto</th><th>Bultos o cajas</th></tr></thead>
       <tbody>
         {% for linea in formset %}
@@ -34,7 +34,14 @@
       </tbody>
     </table>
   </div>
+  <template data-molde="{{ formset.prefix }}">{% with linea=formset.empty_form %}
+        <tr>
+          <td data-label="Producto">{{ linea.producto }}</td>
+          <td data-label="Bultos o cajas">{{ linea.cantidad_bultos }}</td>
+        </tr>
+  {% endwith %}</template>
   <div class="tarjeta__cuerpo">
+    {% include "componentes/agregar_fila.html" %}
     <p class="campo__ayuda">Cuente bultos o cajas, sin pesar ni separar por lote. Si encuentra una diferencia real con el sistema, el Gerente la corrige con un ajuste justificado.</p>
     <div class="formulario-pie">
       <a class="boton boton--claro" href="{% url 'conteo:conteo_lista' %}">Cancelar</a>
