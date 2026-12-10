@@ -136,7 +136,9 @@ def ajustar_pdv(*, ubicacion, producto, sentido, cantidad, motivo, observacion, 
 @transaction.atomic
 def reversar_bodega(*, movimiento, usuario, observacion, ip=None):
     """Reverso de un movimiento de bodega con ajustes inversos que lo preservan (RF-09)."""
-    ajustes = reversar_movimiento(movimiento=movimiento, usuario=usuario, observacion=observacion)
+    ajustes = reversar_movimiento(
+        movimiento=movimiento, usuario=usuario, observacion=observacion, ip=ip
+    )
     for ajuste in ajustes:
         _auditar(usuario, ajuste, AccionAuditoria.CREAR, ip)
     return ajustes

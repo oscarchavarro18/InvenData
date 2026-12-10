@@ -39,7 +39,8 @@ class ResumenCierre:
 
 
 def resumen_de_cierre(lote):
-    registros = lote.registros_embultaje.all()
+    # Lo reversado no cuenta: ni suma al total ni marca zonas de origen o destino (RF-09).
+    registros = lote.registros_embultaje.vigentes()
     origenes = set(registros.values_list("ubicacion_origen_id", flat=True))
     destinos = set(
         registros.filter(lote_resultante__isnull=True).values_list(

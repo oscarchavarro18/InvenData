@@ -15,11 +15,11 @@ no toca la existencia; el descuento real ocurre al despachar (M6, RF-36).
 
 from django.conf import settings
 from django.db import models
-from django.db.models import F, Q
+from django.db.models import Exists, F, OuterRef, Q
 from django.utils import timezone
 
 from apps.core.models import ModeloCreacion
-from apps.inventario.models import Lote
+from apps.inventario.models import Lote, Movimiento
 from apps.maestros.models import Cliente, Producto, Ubicacion
 
 
@@ -39,6 +39,21 @@ class DocumentoEmbultaje(ModeloCreacion):
 
     def __str__(self):
         return f"Embultaje del {self.fecha:%d/%m/%Y}"
+
+
+class RegistroQuerySet(models.QuerySet):
+    """Un registro deja de contar cuando el Gerente reversa el movimiento que lo generó (RF-09)."""
+
+    def _reverso(self):
+        return Exists(Movimiento.objects.filter(movimiento_reversado=OuterRef("movimiento")))
+
+    def con_estado(self):
+        """Agrega `reversado` (bool) a cada registro, para mostrarlo en las pantallas."""
+        return self.annotate(reversado=self._reverso())
+
+    def vigentes(self):
+        """Solo lo que sigue embultado: es lo que suma al total y a la merma del cierre."""
+        return self.filter(~self._reverso())
 
 
 class EmbultajeRegistro(ModeloCreacion):
@@ -70,6 +85,24 @@ class EmbultajeRegistro(ModeloCreacion):
     usuario = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="registros_embultaje"
     )
+    # El movimiento que sacó lo embultado del lote (EMBULTAJE o CONSUMO_EMBULTAJE) y, si cambió
+    # de producto, el que lo hizo entrar al lote resultante. Si se reversa, el registro no cuenta.
+    movimiento = models.OneToOneField(
+        Movimiento,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="registro_embultaje",
+    )
+    movimiento_produccion = models.OneToOneField(
+        Movimiento,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="registro_embultaje_produccion",
+    )
+
+    objects = RegistroQuerySet.as_manager()
 
     class Meta:
         db_table = "embultaje_registro"

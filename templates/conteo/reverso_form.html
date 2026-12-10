@@ -22,6 +22,9 @@
       {{ form.observacion }}
       {% for error in form.observacion.errors %}<div class="campo__error">{{ error }}</div>{% endfor %}
     </div>
+    {% if movimiento.tipo == "CONSUMO_EMBULTAJE" or movimiento.tipo == "PRODUCCION_EMBULTAJE" %}
+    <div class="alerta alerta-warning" role="status"><span class="alerta__texto">Este movimiento es parte de un embultaje con cambio de producto: se reversa la tanda completa, lo que salió del lote de origen y lo que entró al lote del producto resultante.</span></div>
+    {% endif %}
     <p class="campo__ayuda">Ningún registro se edita ni se borra (RF-09): el reverso deja el efecto contrario y apunta al original, que se conserva en el historial.</p>
     <div class="formulario-pie">
       <a class="boton boton--claro" href="{{ volver }}">Cancelar</a>

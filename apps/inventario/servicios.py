@@ -10,7 +10,7 @@ se exige además que los paquetes sean enteros (`apps.maestros.unidades`).
 
 from decimal import Decimal, InvalidOperation
 
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
 from django.db import transaction
 
 from apps.auditoria.models import AccionAuditoria
@@ -218,27 +218,18 @@ def registrar_movimiento(
     )
 
 
-@transaction.atomic
-def reversar_movimiento(*, movimiento, usuario, observacion):
-    """Deshace un movimiento con ajustes inversos, sin editar nada (RF-09).
+def _registro_de_embultaje(movimiento):
+    """El registro de embultaje que generó el movimiento, si lo hay (sin importar el módulo)."""
+    for relacion in ("registro_embultaje", "registro_embultaje_produccion"):
+        try:
+            return getattr(movimiento, relacion)
+        except ObjectDoesNotExist:
+            continue
+    return None
 
-    Cada efecto del original se compensa con un AJUSTE_CONTEO por ERROR_CONTEO que apunta a él:
-    un traslado de dos lados genera dos ajustes. Devuelve la lista de ajustes creados.
-    """
-    if not usuario.es_gerente:
-        raise PermissionDenied("Solo el Gerente puede reversar movimientos.")
-    observacion = (observacion or "").strip() or None
-    if observacion is None:
-        raise MovimientoInvalido("El reverso exige una observación escrita.")
 
-    # Mismo orden que registrar_movimiento: primero el lote, así dos reversos no se cruzan.
-    lote = Lote.objects.select_for_update().get(pk=movimiento.lote_id)
-    original = Movimiento.objects.get(pk=movimiento.pk)
-    if original.movimiento_reversado_id is not None:
-        raise MovimientoInvalido("Un reverso no se puede reversar.")
-    if Movimiento.objects.filter(movimiento_reversado=original).exists():
-        raise MovimientoInvalido("El movimiento ya fue reversado.")
-
+def _compensar(original, lote, usuario, observacion):
+    """Los ajustes inversos de un movimiento: primero lo que resta, luego lo que suma."""
     extra = {
         "motivo_ajuste": MotivoAjuste.ERROR_CONTEO,
         "observacion": observacion,
@@ -271,6 +262,79 @@ def reversar_movimiento(*, movimiento, usuario, observacion):
             )
         )
     return ajustes
+
+
+def _reversar_embultaje(registro, usuario, observacion, ip):
+    """Deshace una tanda embultada completa (RF-09, RN-26).
+
+    Con cambio de producto son dos movimientos: lo que entró al lote resultante sale de nuevo
+    y lo consumido vuelve al lote de origen, y el total embultado del resultante se descuenta.
+    Con el lote de origen ya cerrado no se reversa: su merma quedó calculada con esa tanda.
+    """
+    # Mismo orden que el embultaje: primero el lote de origen y después el resultante.
+    lote = Lote.objects.select_for_update().get(pk=registro.lote_id)
+    resultante = None
+    if registro.lote_resultante_id:
+        resultante = Lote.objects.select_for_update().get(pk=registro.lote_resultante_id)
+    if lote.estado == EstadoLote.EMBULTADO:
+        raise MovimientoInvalido(
+            f"El lote {lote.codigo} ya se cerró como embultado y su merma quedó calculada con "
+            "este embultaje: ya no se puede reversar. Corrija la diferencia con un ajuste."
+        )
+    ajustes = []
+    for original, de_lote in (
+        (registro.movimiento_produccion, resultante),
+        (registro.movimiento, lote),
+    ):
+        if original is None or Movimiento.objects.filter(movimiento_reversado=original).exists():
+            continue
+        ajustes += _compensar(original, de_lote, usuario, observacion)
+    if resultante is not None and registro.movimiento_produccion_id:
+        anterior = instantanea(resultante)
+        resultante.total_embultado_kg = (resultante.total_embultado_kg or 0) - registro.total_kilos
+        resultante.save(update_fields=["total_embultado_kg"])
+        registrar(
+            usuario=usuario,
+            entidad=Lote._meta.db_table,
+            registro_id=resultante.pk,
+            accion=AccionAuditoria.MODIFICAR,
+            valor_anterior=anterior,
+            valor_nuevo=instantanea(resultante),
+            ip=ip,
+        )
+    return ajustes
+
+
+@transaction.atomic
+def reversar_movimiento(*, movimiento, usuario, observacion, ip=None):
+    """Deshace un movimiento con ajustes inversos, sin editar nada (RF-09).
+
+    Cada efecto del original se compensa con un AJUSTE_CONTEO por ERROR_CONTEO que apunta a él:
+    un traslado de dos lados genera dos ajustes. Si el movimiento es de un embultaje, se deshace
+    la tanda completa, también lo que entró al lote del producto resultante. Devuelve la lista
+    de ajustes creados.
+    """
+    if not usuario.es_gerente:
+        raise PermissionDenied("Solo el Gerente puede reversar movimientos.")
+    observacion = (observacion or "").strip() or None
+    if observacion is None:
+        raise MovimientoInvalido("El reverso exige una observación escrita.")
+
+    original = Movimiento.objects.get(pk=movimiento.pk)
+    if original.movimiento_reversado_id is not None:
+        raise MovimientoInvalido("Un reverso no se puede reversar.")
+    registro = _registro_de_embultaje(original)
+    if registro is not None:
+        ajustes = _reversar_embultaje(registro, usuario, observacion, ip)
+        if not ajustes:
+            raise MovimientoInvalido("El movimiento ya fue reversado.")
+        return ajustes
+
+    # Mismo orden que registrar_movimiento: primero el lote, así dos reversos no se cruzan.
+    lote = Lote.objects.select_for_update().get(pk=original.lote_id)
+    if Movimiento.objects.filter(movimiento_reversado=original).exists():
+        raise MovimientoInvalido("El movimiento ya fue reversado.")
+    return _compensar(original, lote, usuario, observacion)
 
 
 @transaction.atomic
