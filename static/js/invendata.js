@@ -446,4 +446,51 @@
     caja.hidden = false;
     revisar();
   });
+  // Paginación en el navegador de las tablas que llegan completas a la página (secciones de
+  // los reportes, detalles de un documento): POR_PAGINA filas, como los listados del
+  // servidor. La fila de totales (data-fija) queda siempre visible. No se paginan las tablas
+  // de un formulario, porque sus filas son campos que se envían.
+  var POR_PAGINA = 10;
+  document.querySelectorAll(".tabla-caja > table.tabla").forEach(function (tabla) {
+    if (tabla.closest("form") || tabla.hasAttribute("data-sin-paginar")) { return; }
+    var cuerpo = tabla.tBodies[0];
+    if (!cuerpo) { return; }
+    var filas = Array.prototype.filter.call(cuerpo.rows, function (fila) {
+      return !fila.hasAttribute("data-fija") && !fila.querySelector(".tabla__vacia");
+    });
+    var porPagina = parseInt(tabla.getAttribute("data-por-pagina"), 10) || POR_PAGINA;
+    if (filas.length <= porPagina) { return; }
+    var paginas = Math.ceil(filas.length / porPagina);
+    var caja = tabla.parentElement;
+    var nav = document.createElement("nav");
+    nav.className = "paginacion";
+    nav.setAttribute("aria-label", "Paginación de la tabla");
+    nav.innerHTML =
+      '<span aria-live="polite"></span><span class="paginacion__botones">' +
+      '<button class="boton boton--claro boton--chico" type="button">Anterior</button>' +
+      '<button class="boton boton--claro boton--chico" type="button">Siguiente</button></span>';
+    var texto = nav.firstElementChild;
+    var botones = nav.querySelectorAll("button");
+    var actual = 1;
+
+    function mostrar(pagina, desplazar) {
+      actual = Math.min(Math.max(pagina, 1), paginas);
+      var desde = (actual - 1) * porPagina;
+      filas.forEach(function (fila, i) {
+        fila.classList.toggle("fila-oculta", i < desde || i >= desde + porPagina);
+      });
+      texto.textContent = "Página " + actual + " de " + paginas + " · " + filas.length + " registros";
+      botones[0].hidden = actual === 1;
+      botones[1].hidden = actual === paginas;
+      caja.scrollLeft = 0;
+      if (desplazar && caja.getBoundingClientRect().top < 0) {
+        caja.scrollIntoView({ block: "start" });
+      }
+    }
+
+    botones[0].addEventListener("click", function () { mostrar(actual - 1, true); });
+    botones[1].addEventListener("click", function () { mostrar(actual + 1, true); });
+    caja.insertAdjacentElement("afterend", nav);
+    mostrar(1, false);
+  });
 })();

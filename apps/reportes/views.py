@@ -10,7 +10,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import render
 
-from apps.core.paginacion import paginar
+from apps.core.paginacion import POR_PAGINA, paginar
 from apps.core.permisos import acceso_bodega, ve_puntos_venta
 from apps.puntoventa.consultas import puntos_visibles
 from apps.reportes import consultas
@@ -28,7 +28,6 @@ from apps.reportes.forms import (
 )
 from apps.reportes.reporte import formatear
 
-POR_PAGINA = 50
 # En pantalla, cada sección de un reporte de varias partes muestra hasta este número de filas;
 # el CSV y el PDF siempre llevan todas.
 LIMITE_EN_PANTALLA = 300
