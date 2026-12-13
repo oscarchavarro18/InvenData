@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from apps.despacho.models import DespachoDetalle
 from apps.embultaje.models import EmbultajeRegistro
-from apps.inventario.consultas import historial_de_lote
+from apps.inventario.consultas import correcciones_de_lote, historial_de_lote
 from apps.inventario.models import Lote, Movimiento, OrigenLote, TipoMovimiento
 from apps.reportes.consultas.clasificacion import ENTRADA, MERMA, TRASLADO, clase_bodega
 from apps.reportes.consultas.comun import CERO
@@ -403,6 +403,17 @@ def trazabilidad(lote):
                 "Al aceptarse, el producto pasa al punto de venta, donde se controla por "
                 "producto y no por lote (SN-09): allí termina el recorrido del lote."
             ),
+        ),
+        Seccion(
+            "Correcciones de datos",
+            [
+                Columna("fecha", "Fecha y hora", "fechahora"),
+                Columna("texto", "Qué cambió"),
+                Columna("motivo", "Motivo"),
+                Columna("usuario", "Corrigió"),
+            ],
+            correcciones_de_lote(lote),
+            nota="Hechas por el Gerente; el dato anterior queda en la auditoría (RF-09, RF-10).",
         ),
         Seccion(
             "Recorrido cronológico",
