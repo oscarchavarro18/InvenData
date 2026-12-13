@@ -81,10 +81,10 @@ def test_pagina_los_productos_y_conserva_la_busqueda(con_sesion, db):
             categoria=categoria,
         )
     respuesta = con_sesion.get(reverse("maestros:producto_lista"), {"q": "pollo"})
-    assert len(respuesta.context["pagina"]) == 20
+    assert len(respuesta.context["pagina"]) == 10
     assert "q=pollo&amp;pagina=2" in respuesta.content.decode()
-    segunda = con_sesion.get(reverse("maestros:producto_lista"), {"q": "pollo", "pagina": 2})
-    assert len(segunda.context["pagina"]) == 5
+    tercera = con_sesion.get(reverse("maestros:producto_lista"), {"q": "pollo", "pagina": 3})
+    assert len(tercera.context["pagina"]) == 5
 
 
 def test_solo_el_gerente_ve_el_boton_nuevo_producto(con_sesion, con_gerente):

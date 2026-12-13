@@ -10,7 +10,7 @@
       <tr><td colspan="{{ columnas|length }}" class="tabla__vacia">Sin datos para los filtros elegidos.</td></tr>
       {% endfor %}
       {% if totales and mostrar_totales %}
-      <tr>
+      <tr data-fija>
         {% for valor, columna in totales %}<td class="{% if forloop.first %}tabla__principal{% endif %}{% if columna.numerica %} num{% endif %}"{% if not forloop.first and valor %} data-label="{{ columna.titulo }}"{% endif %}><strong>{{ valor }}</strong></td>{% endfor %}
       </tr>
       {% endif %}

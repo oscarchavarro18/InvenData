@@ -1,8 +1,13 @@
-"""Paginación sencilla para los listados."""
+"""Paginación de los listados. Toda tabla muestra POR_PAGINA filas por página.
+
+Las tablas que ya vienen completas en la página (secciones de un reporte, detalles de un
+documento) se paginan en el navegador con el mismo tamaño: ver `data-por-pagina` en
+static/js/invendata.js.
+"""
 
 from django.core.paginator import Paginator
 
-POR_PAGINA = 20
+POR_PAGINA = 10
 
 
 def paginar(request, consulta, por_pagina=POR_PAGINA):
