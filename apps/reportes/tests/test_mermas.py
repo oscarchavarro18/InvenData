@@ -90,3 +90,10 @@ def test_vista_y_permisos(client, jefe_bodega, admin_pdv, escenario):
     assert "Merma acumulada por línea de recepción" in respuesta.content.decode("utf-8")
     client.force_login(admin_pdv)
     assert client.get(reverse("reportes:mermas")).status_code == 403
+
+
+def test_la_fila_de_totales_queda_fija_al_paginar(client, jefe_bodega, escenario):
+    """Las secciones se paginan en el navegador; el total no cuenta como fila y no se oculta."""
+    client.force_login(jefe_bodega)
+    contenido = client.get(reverse("reportes:mermas")).content.decode()
+    assert "<tr data-fija>" in contenido

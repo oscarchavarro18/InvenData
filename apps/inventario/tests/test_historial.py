@@ -123,9 +123,9 @@ def test_el_historial_se_pagina(client, gerente, lote, bodega, url):
             lote=lote, tipo="RECEPCION", cantidad="1", usuario=gerente, ubicacion_destino=bodega
         )
     client.force_login(gerente)
-    pagina_2 = client.get(url, {"pagina": 2}).context["pagina"]
-    assert pagina_2.paginator.count == 25
-    assert len(pagina_2.object_list) == 5
+    pagina_3 = client.get(url, {"pagina": 3}).context["pagina"]
+    assert pagina_3.paginator.count == 25
+    assert len(pagina_3.object_list) == 5
 
 
 def test_un_lote_que_no_existe_responde_404(client, gerente, db):

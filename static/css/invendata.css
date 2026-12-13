@@ -1275,6 +1275,10 @@ a.tabla__principal:hover {
   display: flex;
   gap: 8px;
 }
+/* Filas que la paginación del navegador deja fuera de la página actual. */
+.fila-oculta {
+  display: none !important;
+}
 
 /* ---------- Insignias de estado ---------- */
 
