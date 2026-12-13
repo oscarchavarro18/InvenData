@@ -14,6 +14,7 @@
     <div class="barra__acciones">
       <span class="pill pill--azul">{{ lote.get_estado_producto_display }}</span>
       <a class="boton boton--claro boton--chico" href="{% url 'reportes:trazabilidad' %}?lote={{ lote.codigo|urlencode }}">Trazabilidad completa</a>
+      {% if user.es_gerente %}<a class="boton boton--claro boton--chico" href="{% url 'inventario:lote_corregir' lote.pk %}">Corregir datos</a>{% endif %}
       {% if puede_cerrar_embultaje %}<a class="boton boton--claro boton--chico" href="{% url 'embultaje:lote_cerrar' lote.pk %}">Cerrar lote embultado</a>{% endif %}
     </div>
   </div>
@@ -33,6 +34,7 @@
       <div class="dato__valor">
         {{ lote.fecha_vencimiento|date:"d/m/Y" }}
         {% if lote.fecha_vencimiento < hoy %}<span class="pill pill--rojo">Vencido</span>{% endif %}
+        {% if correcciones %}<span class="pill pill--ambar">Corregido</span>{% endif %}
       </div>
     </div>
     <div><div class="dato__etiqueta">Estado</div><div class="dato__valor">{{ lote.get_estado_display }}</div></div>
@@ -96,6 +98,8 @@
     </div>
   </section>
 </div>
+
+{% include "inventario/correcciones_lote.html" %}
 
 <section class="tarjeta">
   <div class="tarjeta__cabeza"><h2>Movimientos</h2></div>

@@ -3,13 +3,14 @@
 Aquí no se modifica nada: el inventario solo cambia a través de `registrar_movimiento`.
 """
 
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.db.models import Case, Exists, OuterRef, Sum, Value, When
 from django.utils import timezone
 
-from apps.inventario.models import Existencia, Lote, Movimiento
+from apps.auditoria.models import AccionAuditoria, Auditoria
+from apps.inventario.models import EstadoProducto, Existencia, Lote, Movimiento
 from apps.maestros import unidades
 
 # Un lote con existencia que vence dentro de este número de días se considera «por vencer».
@@ -95,3 +96,53 @@ def orden_de_origen(lote):
     """Orden de transformación que creó el lote, o None si no viene de una (RF-28)."""
     registro = lote.registros_transformacion.select_related("orden").first()
     return None if registro is None else registro.orden
+
+
+def _legible(campo, valor):
+    if valor in (None, ""):
+        return "—"
+    if campo == "fecha_vencimiento":
+        return date.fromisoformat(valor).strftime("%d/%m/%Y")
+    if campo == "estado_producto":
+        return EstadoProducto(valor).label
+    return str(valor)
+
+
+def correcciones_de_lote(lote):
+    """Las correcciones de datos que hizo el Gerente sobre el lote, de la más reciente a la
+    más antigua, leídas de la auditoría (RF-10). Cada una trae sus cambios ya legibles."""
+    from apps.inventario.servicios import CAMPOS_CORREGIBLES
+
+    registros = (
+        Auditoria.objects.filter(
+            entidad=Lote._meta.db_table,
+            registro_id=lote.pk,
+            accion=AccionAuditoria.MODIFICAR,
+            valor_nuevo__has_key="motivo_correccion",
+        )
+        .select_related("usuario")
+        .order_by("-fecha_hora", "-id")
+    )
+    correcciones = []
+    for registro in registros:
+        antes, despues = registro.valor_anterior or {}, registro.valor_nuevo
+        cambios = [
+            {
+                "campo": nombre,
+                "antes": _legible(campo, antes.get(campo)),
+                "despues": _legible(campo, despues.get(campo)),
+            }
+            for campo, nombre in CAMPOS_CORREGIBLES.items()
+            if antes.get(campo) != despues.get(campo)
+        ]
+        correcciones.append(
+            {
+                "fecha": registro.fecha_hora,
+                "usuario": registro.usuario.nombre_completo,
+                "cambios": cambios,
+                "texto": "; ".join(f"{c['campo']}: {c['antes']} → {c['despues']}" for c in cambios),
+                "motivo": despues["motivo_correccion"],
+                "bultos": despues.get("bultos_corregidos") or 0,
+            }
+        )
+    return correcciones

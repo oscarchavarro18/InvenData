@@ -1,0 +1,22 @@
+{% if correcciones %}
+<section class="tarjeta">
+  <div class="tarjeta__cabeza"><h2>Correcciones de datos</h2></div>
+  <div class="tabla-caja">
+    <table class="tabla tabla--densa tabla--apilada">
+      <thead>
+        <tr><th>Fecha y hora</th><th>Qué cambió</th><th>Motivo</th><th>Corrigió</th></tr>
+      </thead>
+      <tbody>
+        {% for c in correcciones %}
+        <tr>
+          <td class="tabla__principal">{{ c.fecha|date:"d/m/Y H:i" }}</td>
+          <td data-label="Qué cambió">{% for cambio in c.cambios %}<div>{{ cambio.campo }}: {{ cambio.antes }} → <strong>{{ cambio.despues }}</strong></div>{% endfor %}{% if c.bultos %}<div class="tabla__secundario">{{ c.bultos }} bultos actualizados</div>{% endif %}</td>
+          <td data-label="Motivo">{{ c.motivo }}</td>
+          <td data-label="Corrigió">{{ c.usuario }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}

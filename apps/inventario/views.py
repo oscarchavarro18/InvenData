@@ -13,9 +13,10 @@ from django.utils import timezone
 
 from apps.auditoria.servicios import ip_de
 from apps.core.paginacion import paginar
-from apps.core.permisos import acceso_bodega, operador_de_bodega
+from apps.core.permisos import acceso_bodega, operador_de_bodega, solo_gerente
 from apps.inventario.consultas import (
     DIAS_POR_VENCER,
+    correcciones_de_lote,
     existencia_del_lote,
     existencia_en_bodega,
     historial_de_lote,
@@ -23,9 +24,15 @@ from apps.inventario.consultas import (
     lotes_por_vencer,
     orden_de_origen,
 )
-from apps.inventario.forms import TrasladoForm
+from apps.inventario.forms import CorreccionLoteForm, TrasladoForm
 from apps.inventario.models import EstadoLote, Existencia, Lote
-from apps.inventario.servicios import ErrorInventario, trasladar_entre_zonas
+from apps.inventario.servicios import (
+    CAMPOS_CORREGIBLES,
+    ErrorInventario,
+    corregir_lote,
+    trasladar_entre_zonas,
+    vencimiento_minimo,
+)
 from apps.maestros import unidades
 from apps.maestros.models import Ubicacion
 
@@ -86,11 +93,54 @@ def lote_detalle(request, pk):
         "puede_cerrar_embultaje": request.user.puede_operar_bodega
         and lote.estado == EstadoLote.DISPONIBLE
         and lote.registros_embultaje.exists(),
+        "correcciones": correcciones_de_lote(lote),
         "pagina": pagina,
         "consulta": consulta,
         "hoy": timezone.localdate(),
     }
     return render(request, "inventario/lote_detalle.html", contexto)
+
+
+@solo_gerente
+def lote_corregir(request, pk):
+    """El Gerente corrige el vencimiento o el estado de un lote mal digitado (RF-09, RF-10)."""
+    lote = get_object_or_404(
+        Lote.objects.select_related("producto", "documento_proveedor_linea__documento_proveedor"),
+        pk=pk,
+    )
+    form = CorreccionLoteForm(
+        request.POST if request.method == "POST" else None,
+        initial={
+            "fecha_vencimiento": lote.fecha_vencimiento,
+            "estado_producto": lote.estado_producto,
+        },
+    )
+    if request.method == "POST" and form.is_valid():
+        try:
+            cambios = corregir_lote(
+                lote=lote, usuario=request.user, ip=ip_de(request), **form.cleaned_data
+            )
+        except ErrorInventario as error:
+            form.add_error(None, str(error))
+        else:
+            detalle = "; ".join(
+                f"{CAMPOS_CORREGIBLES[campo].lower()}: {_legible(antes)} → {_legible(despues)}"
+                for campo, antes, despues in cambios
+            )
+            messages.success(request, f"Se corrigió el lote {lote.codigo} ({detalle}).")
+            return redirect("inventario:lote_detalle", pk=lote.pk)
+    contexto = {
+        "form": form,
+        "lote": lote,
+        "minimo": vencimiento_minimo(lote),
+        "derivados": lote.derivados.select_related("producto").order_by("codigo"),
+        "correcciones": correcciones_de_lote(lote),
+    }
+    return render(request, "inventario/lote_corregir.html", contexto)
+
+
+def _legible(valor):
+    return valor.strftime("%d/%m/%Y") if hasattr(valor, "strftime") else str(valor).lower()
 
 
 @operador_de_bodega
