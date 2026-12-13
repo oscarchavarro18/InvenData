@@ -8,19 +8,25 @@ Las cantidades están en la unidad del producto del lote (kilos o paquetes); por
 se exige además que los paquetes sean enteros (`apps.maestros.unidades`).
 """
 
+from datetime import date
 from decimal import Decimal, InvalidOperation
 
+from django.apps import apps
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
 from django.db import transaction
+from django.db.models import Q
+from django.utils import timezone
 
 from apps.auditoria.models import AccionAuditoria
 from apps.auditoria.servicios import instantanea, registrar
 from apps.inventario.models import (
     EstadoLote,
+    EstadoProducto,
     Existencia,
     Lote,
     MotivoAjuste,
     Movimiento,
+    OrigenLote,
     TipoMovimiento,
 )
 from apps.maestros import unidades
@@ -63,6 +69,10 @@ class MovimientoInvalido(ErrorInventario):
 
 class ExistenciaInsuficiente(ErrorInventario):
     """Se pidió sacar más de lo que hay: la existencia nunca queda negativa."""
+
+
+class CorreccionInvalida(ErrorInventario):
+    """La corrección de los datos de un lote no cumple las reglas (fecha, motivo...)."""
 
 
 def existencia_de(lote, ubicacion):
@@ -369,3 +379,91 @@ def trasladar_entre_zonas(*, lote, origen, destino, cantidad, usuario, observaci
         ip=ip,
     )
     return movimiento
+
+
+# --- Corrección de los datos de un lote (RF-09, RF-10) ----------------------------
+
+CAMPOS_CORREGIBLES = {
+    "fecha_vencimiento": "Vencimiento",
+    "estado_producto": "Estado del producto",
+}
+
+
+def vencimiento_minimo(lote):
+    """La fecha más temprana en que puede vencer el lote, o None si no hay límite.
+
+    Es la misma regla de cuando se creó: no vence antes del documento del proveedor ni antes
+    de la orden o el embultaje que lo produjo. Lo contado en el inventario inicial puede
+    estar vencido desde antes, así que no tiene límite.
+    """
+    if lote.origen == OrigenLote.RECEPCION:
+        return lote.documento_proveedor_linea.documento_proveedor.fecha
+    if lote.origen == OrigenLote.INVENTARIO_INICIAL:
+        return None
+    return timezone.localdate(lote.creado_en)
+
+
+@transaction.atomic
+def corregir_lote(*, lote, usuario, fecha_vencimiento, estado_producto, motivo, ip=None):
+    """El Gerente corrige el vencimiento o el estado de un lote mal digitado (RF-09, RF-10).
+
+    No toca la existencia ni los movimientos. El dato anterior, el nuevo y el motivo quedan en
+    la auditoría, y el historial del lote los muestra. Los bultos que heredaron el vencimiento
+    del lote se corrigen con él; los lotes derivados tienen su propio vencimiento y se
+    corrigen aparte. Devuelve la lista de cambios como (campo, antes, después).
+    """
+    if not usuario.es_gerente:
+        raise PermissionDenied("Solo el Gerente corrige los datos de un lote.")
+    motivo = (motivo or "").strip()
+    if not motivo:
+        raise CorreccionInvalida("Escriba el motivo de la corrección.")
+    if not isinstance(fecha_vencimiento, date):
+        raise CorreccionInvalida("La fecha de vencimiento no es válida.")
+    if estado_producto not in EstadoProducto.values:
+        raise CorreccionInvalida("El estado del producto debe ser fresco o congelado.")
+
+    lote = Lote.objects.select_for_update().get(pk=lote.pk)
+    minimo = vencimiento_minimo(lote)
+    if minimo is not None and fecha_vencimiento < minimo:
+        raise CorreccionInvalida(
+            f"El lote no puede vencer antes del {minimo:%d/%m/%Y}, la fecha en que ingresó."
+        )
+    nuevos = {"fecha_vencimiento": fecha_vencimiento, "estado_producto": estado_producto}
+    cambios = [
+        (campo, getattr(lote, campo), valor)
+        for campo, valor in nuevos.items()
+        if getattr(lote, campo) != valor
+    ]
+    if not cambios:
+        raise CorreccionInvalida("No cambió ningún dato: no hay nada que corregir.")
+
+    anterior = instantanea(lote)
+    for campo, _, valor in cambios:
+        setattr(lote, campo, valor)
+    lote.save(update_fields=[campo for campo, _, _ in cambios])
+
+    bultos = 0
+    if lote.fecha_vencimiento != date.fromisoformat(anterior["fecha_vencimiento"]):
+        # Los bultos llevan el vencimiento del lote que queda embultado (RF-30).
+        bultos = (
+            apps.get_model("embultaje", "Bulto")
+            .objects.filter(
+                Q(embultaje_registro__lote=lote, embultaje_registro__lote_resultante__isnull=True)
+                | Q(embultaje_registro__lote_resultante=lote)
+            )
+            .update(fecha_vencimiento=lote.fecha_vencimiento)
+        )
+    registrar(
+        usuario=usuario,
+        entidad=Lote._meta.db_table,
+        registro_id=lote.pk,
+        accion=AccionAuditoria.MODIFICAR,
+        valor_anterior=anterior,
+        valor_nuevo={
+            **instantanea(lote),
+            "motivo_correccion": motivo,
+            "bultos_corregidos": bultos,
+        },
+        ip=ip,
+    )
+    return cambios
